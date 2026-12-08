@@ -156,7 +156,9 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       ),
     };
 
-    final showTour = !c.onboardingSeen && c.currentTab == 0;
+    // Wait for the first data load so the tour points at real rooms, even on
+    // a slow remote server.
+    final showTour = !c.onboardingSeen && c.currentTab == 0 && c.hasLoadedOnce;
 
     final scaffold = Scaffold(
       backgroundColor: t.canvas,
@@ -221,7 +223,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
         CoachTour(
           key: ValueKey('tour-${c.tourRun}'),
           steps: kHomeTourSteps,
-          startDelay: const Duration(milliseconds: 600),
+          startDelay: const Duration(milliseconds: 400),
           onFinish: c.markOnboardingSeen,
         ),
       ],

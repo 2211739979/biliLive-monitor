@@ -59,6 +59,51 @@ void main() {
     expect(finished, 1);
   });
 
+  testWidgets('Home tour waits until the first data load finishes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final c = BaoLiveController();
+    await c.init();
+    final room = RecorderItem(
+      id: '1',
+      providerId: 'DouYin',
+      channelId: '1',
+      ownerName: '主播A',
+      roomTitle: '',
+      channelUrl: 'https://live.douyin.com/1',
+      living: false,
+      state: 'idle',
+      disableAutoCheck: false,
+      tempStopIntervalCheck: false,
+      onlyAudio: false,
+      sendToWebhook: false,
+      liveStartNotification: true,
+    );
+    c.debugSeed(recorders: const [], loaded: false);
+    await tester.pumpWidget(BaoLiveApp(controller: c));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('服务器状态'), findsNothing);
+
+    c.debugSeed(recorders: [room]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('服务器状态'), findsOneWidget);
+
+    // Walk to the room step: it must not be skipped once data is loaded.
+    await tester.tap(find.text('下一步'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('下一步'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('开播自动录制，点开看直播'), findsOneWidget);
+  });
+
   test('hiResImageUrl upgrades platform thumbnail avatars', () {
     expect(
       hiResImageUrl(

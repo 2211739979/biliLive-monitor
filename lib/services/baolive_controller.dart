@@ -96,6 +96,11 @@ class BaoLiveController extends ChangeNotifier {
   bool _notifiedLowDisk = false;
   bool _notifiedCookieExpiring = false;
   bool _hasBaselineSnapshot = false;
+  bool _loadedOnce = false;
+
+  /// True once the first full refresh after login/boot has finished
+  /// (successfully or not), so screens can wait for real data.
+  bool get hasLoadedOnce => _loadedOnce;
 
   // Getters
   bool get isBooting => _booting;
@@ -135,9 +140,11 @@ class BaoLiveController extends ChangeNotifier {
     required List<RecorderItem> recorders,
     DiskSpaceInfo? disk,
     int latencyMs = 38,
+    bool loaded = true,
   }) {
     _booting = false;
     _authenticated = true;
+    _loadedOnce = loaded;
     _recorders = recorders;
     _diskSpace = disk;
     _latencyMs = latencyMs;
@@ -383,6 +390,7 @@ class BaoLiveController extends ChangeNotifier {
     _authenticated = true;
     _currentTab = 0;
     _hasBaselineSnapshot = false;
+    _loadedOnce = false;
     _startLiveLoops();
     notifyListeners();
     await refreshAll();
@@ -492,6 +500,7 @@ class BaoLiveController extends ChangeNotifier {
       _evaluateKeyAlerts();
     } finally {
       _refreshing = false;
+      _loadedOnce = true;
       notifyListeners();
     }
   }
