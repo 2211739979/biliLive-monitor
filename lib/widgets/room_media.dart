@@ -15,10 +15,26 @@ const Map<String, String> kMediaHeaders = {
 
 /// ColorFilter matrix that gently desaturates paused rooms.
 const ColorFilter _kPausedGrayscale = ColorFilter.matrix(<double>[
-  0.24, 0.70, 0.06, 0, 12,
-  0.24, 0.70, 0.06, 0, 12,
-  0.24, 0.70, 0.06, 0, 12,
-  0,    0,    0,    1, 0,
+  0.24,
+  0.70,
+  0.06,
+  0,
+  12,
+  0.24,
+  0.70,
+  0.06,
+  0,
+  12,
+  0.24,
+  0.70,
+  0.06,
+  0,
+  12,
+  0,
+  0,
+  0,
+  1,
+  0,
 ]);
 
 /// Deterministic soft pastel palette for fallback initials when a platform
@@ -65,10 +81,7 @@ class HollowStatusDot extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(
-          color: color ?? const Color(0xFF94A3B8),
-          width: 1.5,
-        ),
+        border: Border.all(color: color ?? const Color(0xFF94A3B8), width: 1.5),
       ),
     );
   }
@@ -100,13 +113,10 @@ String hiResImageUrl(String url) {
         return w > 0 && w < 400 ? '${m[1]}720x720' : m[0]!;
       },
     );
-    u = u.replaceAllMapped(
-      RegExp(r':(\d{2,3}):(\d{2,3})(?=[.~?:]|$)'),
-      (m) {
-        final w = int.tryParse(m[1]!) ?? 0;
-        return w > 0 && w < 400 ? ':720:720' : m[0]!;
-      },
-    );
+    u = u.replaceAllMapped(RegExp(r':(\d{2,3}):(\d{2,3})(?=[.~?:]|$)'), (m) {
+      final w = int.tryParse(m[1]!) ?? 0;
+      return w > 0 && w < 400 ? ':720:720' : m[0]!;
+    });
     return u;
   }
 
@@ -211,10 +221,7 @@ class _LiveCoverFallback extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            p.fg.withValues(alpha: 0.85),
-            p.fg.withValues(alpha: 0.55),
-          ],
+          colors: [p.fg.withValues(alpha: 0.85), p.fg.withValues(alpha: 0.55)],
         ),
       ),
       alignment: Alignment.center,
@@ -263,10 +270,9 @@ class RoomMonitorTile extends StatelessWidget {
     final isSkip = room.runStatus == RoomRunStatus.skipped;
     final isPaused = !isLive && room.disableAutoCheck;
 
-    final primaryLiveUrl =
-        (room.coverUrl != null && room.coverUrl!.isNotEmpty)
-            ? room.coverUrl
-            : room.avatarUrl;
+    final primaryLiveUrl = (room.coverUrl != null && room.coverUrl!.isNotEmpty)
+        ? room.coverUrl
+        : room.avatarUrl;
 
     Widget visual;
     if (isLive) {
@@ -424,9 +430,11 @@ class RoomMonitorTile extends StatelessWidget {
       );
     }
 
-    final subLine = isLive
+    // Only live rooms carry a subtitle (stream title); offline/paused tiles keep
+    // just the name, since the badge already says 监听中 / 已暂停.
+    final String? subLine = isLive
         ? (room.roomTitle.isNotEmpty ? room.roomTitle : room.metaSummary)
-        : (isPaused ? '已暂停监听' : '等待开播');
+        : null;
 
     return GestureDetector(
       onTap: onTap,
@@ -481,16 +489,15 @@ class RoomMonitorTile extends StatelessWidget {
               color: isPaused ? t.ink3 : t.ink1,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            subLine,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              color: t.ink3,
+          if (subLine != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subLine,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: t.ink3),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -524,8 +531,8 @@ class RoomFadeStripRow extends StatelessWidget {
 
     final imageUrl = isLive
         ? ((room.coverUrl != null && room.coverUrl!.isNotEmpty)
-            ? room.coverUrl
-            : room.avatarUrl)
+              ? room.coverUrl
+              : room.avatarUrl)
         : room.avatarUrl;
 
     Widget media = _SafeRoomImage(
@@ -615,10 +622,7 @@ class RoomFadeStripRow extends StatelessWidget {
     } else if (isPaused) {
       rightWidget = Text(
         '已暂停监听',
-        style: TextStyle(
-          fontSize: 12,
-          color: t.ink3,
-        ),
+        style: TextStyle(fontSize: 12, color: t.ink3),
       );
     } else {
       rightWidget = Row(
@@ -626,13 +630,7 @@ class RoomFadeStripRow extends StatelessWidget {
         children: [
           const HollowStatusDot(size: 6.5),
           const SizedBox(width: 5),
-          Text(
-            '监听中',
-            style: TextStyle(
-              fontSize: 12,
-              color: t.ink2,
-            ),
-          ),
+          Text('监听中', style: TextStyle(fontSize: 12, color: t.ink2)),
         ],
       );
     }
@@ -640,8 +638,8 @@ class RoomFadeStripRow extends StatelessWidget {
     final subText = isRec
         ? '${room.platformLabel} · ${room.metaSummary}'
         : (isPaused
-            ? '${room.platformLabel} · 已暂停自动录制'
-            : '${room.platformLabel} · ${room.roomTitle.isNotEmpty ? room.roomTitle : '等待开播'}');
+              ? '${room.platformLabel} · 已暂停自动录制'
+              : '${room.platformLabel} · ${room.roomTitle.isNotEmpty ? room.roomTitle : '等待开播'}');
 
     return Material(
       color: t.canvas,

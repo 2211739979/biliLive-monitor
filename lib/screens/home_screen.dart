@@ -28,8 +28,7 @@ class HomeScreen extends StatelessWidget {
     final rooms = controller.recorders;
     final recCount = controller.recordingCount;
     final disk = controller.diskSpace;
-    final freeText =
-        disk != null ? '${disk.freeGb.toStringAsFixed(1)}G' : '--';
+    final freeText = disk != null ? '${disk.freeGb.toStringAsFixed(1)}G' : '--';
 
     // Strict priority: recording -> living/skipped -> monitoring -> paused.
     final sorted = List<RecorderItem>.from(rooms)
@@ -37,8 +36,9 @@ class HomeScreen extends StatelessWidget {
 
     const maxHomeRooms = 6;
     final visibleRooms = sorted.take(maxHomeRooms).toList();
-    final hiddenCount =
-        sorted.length > maxHomeRooms ? sorted.length - maxHomeRooms : 0;
+    final hiddenCount = sorted.length > maxHomeRooms
+        ? sorted.length - maxHomeRooms
+        : 0;
     final sentinel = controller.sentinel;
 
     return ColoredBox(
@@ -203,72 +203,78 @@ class HomeScreen extends StatelessWidget {
                   top: Radius.circular(24),
                 ),
               ),
-                child: RefreshIndicator(
-                  color: t.navActive,
-                  backgroundColor: t.canvas,
-                  onRefresh: () => controller.refreshAll(),
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                    children: [
-                      // 4 Bare Duotone Line Icons directly on #FFFFFF
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Row(
-                          children: [
-                            _QuickBareAction(
-                              icon: BareIconKind.add,
-                              label: '添加',
-                              onTap: () async {
-                                await controller.checkClipboardForLiveUrl(
-                                  forceOpenSheet: true,
-                                );
-                                if (!context.mounted) return;
-                                final clipUrl =
-                                    controller.consumePendingQuickAddUrl();
-                                await openQuickAddSheet(
-                                  context: context,
-                                  controller: controller,
-                                  initialUrl: clipUrl,
-                                );
-                              },
-                            ),
-                            _QuickBareAction(
-                              icon: BareIconKind.retry,
-                              label: '重试',
-                              onTap: () async {
-                                final msg = await controller.retryAllFailed();
-                                if (context.mounted) showFlushToast(context, msg);
-                              },
-                            ),
-                            _QuickBareAction(
-                              icon: BareIconKind.check,
-                              label: '自检',
-                              onTap: () async {
-                                final msg = await controller.runSelfCheck();
-                                if (context.mounted) showFlushToast(context, msg);
-                              },
-                            ),
-                            _QuickBareAction(
-                              icon: BareIconKind.clean,
-                              label: '清理',
-                              onTap: () async {
-                                final msg =
-                                    await controller.cleanCompletedOutputs();
-                                if (context.mounted) showFlushToast(context, msg);
-                              },
-                            ),
-                          ],
-                        ),
+              child: RefreshIndicator(
+                color: t.navActive,
+                backgroundColor: t.canvas,
+                onRefresh: () => controller.refreshAll(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                  children: [
+                    // 4 Bare Duotone Line Icons directly on #FFFFFF
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Row(
+                        children: [
+                          _QuickBareAction(
+                            icon: BareIconKind.add,
+                            label: '添加',
+                            onTap: () async {
+                              await controller.checkClipboardForLiveUrl(
+                                forceOpenSheet: true,
+                              );
+                              if (!context.mounted) return;
+                              final clipUrl = controller
+                                  .consumePendingQuickAddUrl();
+                              await openQuickAddSheet(
+                                context: context,
+                                controller: controller,
+                                initialUrl: clipUrl,
+                              );
+                            },
+                          ),
+                          _QuickBareAction(
+                            icon: BareIconKind.retry,
+                            label: '重试',
+                            onTap: () async {
+                              final msg = await controller.retryAllFailed();
+                              if (context.mounted) showFlushToast(context, msg);
+                            },
+                          ),
+                          _QuickBareAction(
+                            icon: BareIconKind.check,
+                            label: '自检',
+                            onTap: () async {
+                              final msg = await controller.runSelfCheck();
+                              if (context.mounted) showFlushToast(context, msg);
+                            },
+                          ),
+                          _QuickBareAction(
+                            icon: BareIconKind.clean,
+                            label: '清理',
+                            onTap: () async {
+                              final msg = await controller
+                                  .cleanCompletedOutputs();
+                              if (context.mounted) showFlushToast(context, msg);
+                            },
+                          ),
+                        ],
                       ),
+                    ),
 
-                      // Flush Inline Sentinel Row directly on #FFFFFF
+                    // Sentinel: hidden while everything is healthy, only
+                    // surfaces (orange) when a task fails, a cookie is about
+                    // to expire, or disk space runs low.
+                    if (sentinel.isNormal)
+                      const FlushHairline()
+                    else
                       InkWell(
                         onTap: () async {
                           if (sentinel.failedTask != null &&
                               sentinel.failedTask!.canRestart) {
-                            await controller.api
-                                .restartTask(sentinel.failedTask!.taskId);
+                            await controller.api.restartTask(
+                              sentinel.failedTask!.taskId,
+                            );
                             await controller.refreshTasksOnly();
                             if (context.mounted) {
                               showFlushToast(context, '已触发断点续传');
@@ -302,8 +308,9 @@ class HomeScreen extends StatelessWidget {
                               Container(
                                 width: 1,
                                 height: 11,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 9),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                ),
                                 color: t.lineStrong,
                               ),
                               Expanded(
@@ -323,8 +330,9 @@ class HomeScreen extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
-                                  color:
-                                      sentinel.isNormal ? t.emerald : t.orange,
+                                  color: sentinel.isNormal
+                                      ? t.emerald
+                                      : t.orange,
                                 ),
                               ),
                             ],
@@ -332,136 +340,133 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
 
-                      // Flush Section Header
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18, bottom: 12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
+                    // Flush Section Header
+                    Padding(
+                      padding: const EdgeInsets.only(top: 18, bottom: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                '直播间',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                  color: t.ink1,
+                                ),
+                              ),
+                              if (sorted.isNotEmpty) ...[
+                                const SizedBox(width: 8),
                                 Text(
-                                  '直播间',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.2,
-                                    color: t.ink1,
+                                  recCount > 0
+                                      ? '$recCount 路直播中'
+                                      : '精选 ${visibleRooms.length} / ${sorted.length}',
+                                  style: numStyle(
+                                    TextStyle(fontSize: 12, color: t.ink3),
                                   ),
-                                ),
-                                if (sorted.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    recCount > 0
-                                        ? '$recCount 路直播中'
-                                        : '精选 ${visibleRooms.length} / ${sorted.length}',
-                                    style: numStyle(
-                                      TextStyle(
-                                        fontSize: 12,
-                                        color: t.ink3,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            GestureDetector(
-                              onTap: () => controller.setTab(1),
-                              behavior: HitTestBehavior.opaque,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                  horizontal: 2,
-                                ),
-                                child: Text(
-                                  sorted.isNotEmpty
-                                      ? '全部 ${sorted.length} 路 ›'
-                                      : '全部 ›',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: t.blue,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      if (visibleRooms.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 38),
-                          child: Center(
-                            child: Text(
-                              controller.isRefreshing
-                                  ? '正在同步直播间列表…'
-                                  : '暂无监控直播间，点击上方「添加」或从直播 App 分享链接即可',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12.5, color: t.ink3),
-                            ),
-                          ),
-                        )
-                      else ...[
-                        // 2-Column Frameless Monitor Wall (max 6 items = 2×3 grid)
-                        for (var row = 0; row < visibleRooms.length; row += 2)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              bottom: row + 2 < visibleRooms.length ? 16 : 0,
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: RoomMonitorTile(
-                                    room: visibleRooms[row],
-                                    now: now,
-                                    onTap: () => onOpenRoom(visibleRooms[row]),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: row + 1 < visibleRooms.length
-                                      ? RoomMonitorTile(
-                                          room: visibleRooms[row + 1],
-                                          now: now,
-                                          onTap: () =>
-                                              onOpenRoom(visibleRooms[row + 1]),
-                                        )
-                                      : const SizedBox.shrink(),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
-                        if (hiddenCount > 0)
-                          InkWell(
+                          GestureDetector(
                             onTap: () => controller.setTab(1),
-                            child: Container(
-                              margin: const EdgeInsets.only(top: 16),
-                              padding: const EdgeInsets.only(top: 13, bottom: 4),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(color: t.line, width: 1),
-                                ),
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 4,
+                                horizontal: 2,
                               ),
-                              alignment: Alignment.center,
                               child: Text(
-                                '查看其余 $hiddenCount 路直播间 ›',
+                                sorted.isNotEmpty
+                                    ? '全部 ${sorted.length} 路 ›'
+                                    : '全部 ›',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: t.ink2,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.blue,
                                 ),
                               ),
                             ),
                           ),
-                      ],
+                        ],
+                      ),
+                    ),
+
+                    if (visibleRooms.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 38),
+                        child: Center(
+                          child: Text(
+                            controller.isRefreshing
+                                ? '正在同步直播间列表…'
+                                : '暂无监控直播间，点击上方「添加」或从直播 App 分享链接即可',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12.5, color: t.ink3),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      // 2-Column Frameless Monitor Wall (max 6 items = 2×3 grid)
+                      for (var row = 0; row < visibleRooms.length; row += 2)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            bottom: row + 2 < visibleRooms.length ? 16 : 0,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: RoomMonitorTile(
+                                  room: visibleRooms[row],
+                                  now: now,
+                                  onTap: () => onOpenRoom(visibleRooms[row]),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: row + 1 < visibleRooms.length
+                                    ? RoomMonitorTile(
+                                        room: visibleRooms[row + 1],
+                                        now: now,
+                                        onTap: () =>
+                                            onOpenRoom(visibleRooms[row + 1]),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (hiddenCount > 0)
+                        InkWell(
+                          onTap: () => controller.setTab(1),
+                          child: Container(
+                            margin: const EdgeInsets.only(top: 16),
+                            padding: const EdgeInsets.only(top: 13, bottom: 4),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                top: BorderSide(color: t.line, width: 1),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '查看其余 $hiddenCount 路直播间 ›',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: t.ink2,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
-                  ),
+                  ],
                 ),
               ),
+            ),
           ),
         ],
       ),
@@ -498,10 +503,7 @@ class _HeroMetricPair extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: labelColor),
-        ),
+        Text(label, style: TextStyle(fontSize: 11, color: labelColor)),
       ],
     );
   }
