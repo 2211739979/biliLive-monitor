@@ -97,6 +97,7 @@ class BaoLiveController extends ChangeNotifier {
   bool _notifiedCookieExpiring = false;
   bool _hasBaselineSnapshot = false;
   bool _loadedOnce = false;
+  DateTime? _lastLiveInfoAt;
 
   /// True once the first full refresh after login/boot has finished
   /// (successfully or not), so screens can wait for real data.
@@ -391,6 +392,7 @@ class BaoLiveController extends ChangeNotifier {
     _currentTab = 0;
     _hasBaselineSnapshot = false;
     _loadedOnce = false;
+    _lastLiveInfoAt = null;
     _startLiveLoops();
     notifyListeners();
     await refreshAll();
@@ -401,6 +403,7 @@ class BaoLiveController extends ChangeNotifier {
     _stopLiveLoops();
     await _clearSavedKeyOnly();
     _authenticated = false;
+    _lastLiveInfoAt = null;
     _recorders = const [];
     _tasks = const [];
     _biliUsers = const [];
@@ -467,9 +470,19 @@ class BaoLiveController extends ChangeNotifier {
     }
 
     try {
+      final now = DateTime.now();
+      final shouldFetchLiveInfo =
+          !silent &&
+          (_lastLiveInfoAt == null ||
+              now.difference(_lastLiveInfoAt!) >= const Duration(seconds: 30));
+      if (shouldFetchLiveInfo) _lastLiveInfoAt = now;
+
       final results = await Future.wait<Object?>([
         api.pingVersion().then<Object?>((v) => v).catchError((_) => null),
-        api.getRecorders().then<Object?>((v) => v).catchError((_) => null),
+        api
+            .getRecorders(fetchLiveInfo: shouldFetchLiveInfo)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
         api.getTasks().then<Object?>((v) => v).catchError((_) => null),
         api.getDiskSpace().then<Object?>((v) => v).catchError((_) => null),
         api.getBiliUsers().then<Object?>((v) => v).catchError((_) => null),
@@ -482,7 +495,20 @@ class BaoLiveController extends ChangeNotifier {
         _latencyMs = ping.$2;
       }
       if (results[1] is List<RecorderItem>) {
-        _recorders = results[1] as List<RecorderItem>;
+        final prevById = {for (final r in _recorders) r.id: r};
+        _recorders = (results[1] as List<RecorderItem>).map((r) {
+          final prev = prevById[r.id];
+          if (prev == null) return r;
+          return r.copyWith(
+            ownerName:
+                (r.ownerName.startsWith('直播间 ') &&
+                    !prev.ownerName.startsWith('直播间 '))
+                ? prev.ownerName
+                : null,
+            avatarUrl: r.avatarUrl ?? prev.avatarUrl,
+            coverUrl: r.coverUrl ?? prev.coverUrl,
+          );
+        }).toList();
       }
       if (results[2] is List<QueueTaskItem>) {
         _tasks = results[2] as List<QueueTaskItem>;

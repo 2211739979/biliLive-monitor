@@ -377,6 +377,43 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     }
   }
 
+  Future<void> _confirmStopOrSkip({required bool isSkip}) async {
+    final t = BaoTokens.of(context);
+    final label = isSkip ? '跳过本场' : '停止录制';
+    final confirmed = await showFlushBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              '确定$label「${_room.ownerName}」？',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: t.ink1,
+              ),
+            ),
+          ),
+          FlushTwoActionRow(
+            leftLabel: '取消',
+            onLeftTap: () => Navigator.of(ctx).pop(false),
+            rightLabel: label,
+            rightColor: t.red,
+            onRightTap: () => Navigator.of(ctx).pop(true),
+            topBorder: true,
+            bottomBorder: false,
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _stopOrSkipRecord(isSkip: isSkip);
+    }
+  }
+
   Future<void> _stopOrSkipRecord({required bool isSkip}) async {
     setState(() => _actionBusySide = isSkip ? 0 : 1);
     try {
@@ -1323,11 +1360,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       return FlushTwoActionRow(
         leftLeading: const BareDuotoneIcon(BareIconKind.skip, size: 16),
         leftLabel: '跳过本场',
-        onLeftTap: () => _stopOrSkipRecord(isSkip: true),
+        onLeftTap: () => _confirmStopOrSkip(isSkip: true),
         rightLeading: const BareDuotoneIcon(BareIconKind.stop, size: 16),
         rightLabel: '停止录制',
         rightColor: t.red,
-        onRightTap: () => _stopOrSkipRecord(isSkip: false),
+        onRightTap: () => _confirmStopOrSkip(isSkip: false),
         busySide: _actionBusySide,
       );
     }
@@ -1346,7 +1383,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       );
     }
     return FlushTwoActionRow(
-      leftLeading: StatusDot(color: t.emerald),
+      leftLeading: StatusDot(
+        color: _room.disableAutoCheck ? t.ink3 : t.emerald,
+      ),
       leftLabel: _room.disableAutoCheck ? '自动监听已停' : '监听正常',
       onLeftTap: () =>
           showFlushToast(context, _room.disableAutoCheck ? '已暂停监听' : '监听中'),

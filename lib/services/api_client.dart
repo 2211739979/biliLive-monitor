@@ -242,7 +242,7 @@ class BaoLiveApiClient {
     return raw;
   }
 
-  Future<List<RecorderItem>> getRecorders() async {
+  Future<List<RecorderItem>> getRecorders({bool fetchLiveInfo = false}) async {
     final raw = await _request(
       'GET',
       '/recorder/list',
@@ -260,8 +260,10 @@ class BaoLiveApiClient {
         .map(RecorderItem.fromJson)
         .toList();
 
-    // Enrich streamer owner/title/living via `/recorder/manager/live-info` (cached on backend)
-    if (items.isNotEmpty) {
+    // `/recorder/manager/live-info` is NOT cached on biliLive-tools: each call
+    // hits upstream Douyin/Bilibili APIs for every room. Only invoke it on
+    // initial load or explicit manual refresh, never in the 12s background loop.
+    if (fetchLiveInfo && items.isNotEmpty) {
       try {
         final liveRaw = await _request(
           'POST',

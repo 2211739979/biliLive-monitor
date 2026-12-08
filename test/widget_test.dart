@@ -317,5 +317,15 @@ void main() {
     await tester.tap(find.byIcon(Icons.fullscreen_exit_rounded));
     await tester.pump();
     expect(find.text('实时弹幕'), findsOneWidget);
+
+    // Tapping 停止录制 asks for confirmation instead of immediately stopping.
+    await tester.tap(find.text('停止录制'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('确定停止录制「水弟日常」？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('确定停止录制「水弟日常」？'), findsNothing);
   });
 }
