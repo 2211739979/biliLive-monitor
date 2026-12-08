@@ -1,0 +1,583 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../models/baolive_models.dart';
+
+class ApiAuthException implements Exception {
+  const ApiAuthException([this.message = '密钥错误或登录已失效']);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class ApiEndpointException implements Exception {
+  const ApiEndpointException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class VersionCheckResult {
+  const VersionCheckResult({
+    required this.version,
+    required this.latencyMs,
+    required this.normalizedHost,
+  });
+
+  final String version;
+  final int latencyMs;
+  final String normalizedHost;
+}
+
+/// Pure Dart REST client speaking 100% native `renmu123/biliLive-tools` `:18010` protocol.
+class BaoLiveApiClient {
+  BaoLiveApiClient({
+    this.onUnauthorized,
+  });
+
+  final void Function()? onUnauthorized;
+
+  String _baseUrl = '';
+  String _passkey = '';
+  final HttpClient _http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 8);
+
+  String get baseUrl => _baseUrl;
+  String get passkey => _passkey;
+  bool get isConfigured => _baseUrl.isNotEmpty && _passkey.isNotEmpty;
+
+  void configure({required String baseUrl, required String passkey}) {
+    _baseUrl = normalizeHost(baseUrl);
+    _passkey = passkey.trim();
+  }
+
+  static String normalizeHost(String raw) {
+    var s = raw.trim();
+    if (s.isEmpty) return '';
+    if (!s.startsWith('http://') && !s.startsWith('https://')) {
+      s = 'http://$s';
+    }
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    return s;
+  }
+
+  /// Exact replica of `Login/index.vue` `commonApi.versionTest(api, key)`.
+  Future<VersionCheckResult> testConnection({
+    required String hostInput,
+    required String keyInput,
+  }) async {
+    final normalized = normalizeHost(hostInput);
+    final key = keyInput.trim();
+    if (normalized.isEmpty || key.isEmpty) {
+      throw const ApiEndpointException('请输入服务器地址和密钥');
+    }
+
+    final uri = Uri.tryParse('$normalized/common/version');
+    if (uri == null || !uri.hasAuthority) {
+      throw const ApiEndpointException('服务器地址格式有误');
+    }
+
+    final sw = Stopwatch()..start();
+    try {
+      final req = await _http.getUrl(uri);
+      req.headers.set('Authorization', key);
+      req.headers.set('Accept', 'application/json, text/plain, */*');
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final body = await res.transform(utf8.decoder).join();
+      sw.stop();
+
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw const ApiAuthException('密钥错误');
+      }
+      if (body.contains('id="app"') || body.contains('<!DOCTYPE html')) {
+        throw const ApiEndpointException('请填写 18010 接口地址，勿填 3000 网页端口');
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw ApiEndpointException('服务器返回异常 (${res.statusCode})');
+      }
+
+      var ver = body.trim();
+      if (ver.startsWith('"') && ver.endsWith('"') && ver.length >= 2) {
+        ver = ver.substring(1, ver.length - 1);
+      }
+      return VersionCheckResult(
+        version: ver.isEmpty ? 'unknown' : ver,
+        latencyMs: sw.elapsedMilliseconds.clamp(1, 9999),
+        normalizedHost: normalized,
+      );
+    } on ApiAuthException {
+      rethrow;
+    } on ApiEndpointException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiEndpointException('连接超时，请检查地址与防火墙端口');
+    } catch (_) {
+      throw const ApiEndpointException('无法连接，请检查服务器地址是否有误');
+    }
+  }
+
+  Future<dynamic> _request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? jsonBody,
+    bool suppressAuthRedirect = false,
+  }) async {
+    if (_baseUrl.isEmpty) {
+      throw const ApiEndpointException('未配置服务器地址');
+    }
+    var uri = Uri.parse('$_baseUrl$path');
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
+
+    final req = await _http.openUrl(method, uri);
+    if (_passkey.isNotEmpty) {
+      req.headers.set('Authorization', _passkey);
+    }
+    req.headers.set('Accept', 'application/json, text/plain, */*');
+
+    if (jsonBody != null) {
+      final encoded = utf8.encode(jsonEncode(jsonBody));
+      req.headers.contentType = ContentType.json;
+      req.contentLength = encoded.length;
+      req.add(encoded);
+    }
+
+    final res = await req.close().timeout(const Duration(seconds: 12));
+    final text = await res.transform(utf8.decoder).join();
+
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      if (!suppressAuthRedirect) onUnauthorized?.call();
+      throw const ApiAuthException();
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiEndpointException(
+        text.isNotEmpty && text.length < 120
+            ? text
+            : '请求失败 (${res.statusCode})',
+      );
+    }
+    if (text.trim().isEmpty) return null;
+    try {
+      return jsonDecode(text);
+    } catch (_) {
+      return text.trim();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Common & Health Endpoints
+  // ---------------------------------------------------------------------------
+
+  Future<(String, int)> pingVersion() async {
+    final sw = Stopwatch()..start();
+    final data = await _request('GET', '/common/version');
+    sw.stop();
+    return (data?.toString() ?? '', sw.elapsedMilliseconds.clamp(1, 9999));
+  }
+
+  Future<DiskSpaceInfo?> getDiskSpace() async {
+    final data = await _request('GET', '/common/diskSpace');
+    if (data is Map<String, dynamic>) {
+      return DiskSpaceInfo.fromJson(data);
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> testWebhook() async {
+    final data = await _request('POST', '/common/testWebhook');
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().toList();
+    }
+    return const [];
+  }
+
+  Future<void> handleWebhook(List<String> ids) async {
+    await _request(
+      'POST',
+      '/common/handleWebhook',
+      jsonBody: {
+        'data': ids.map((id) => {'id': id}).toList(),
+      },
+    );
+  }
+
+  Future<String?> whyUploadFailed(String roomId) async {
+    final data = await _request(
+      'GET',
+      '/common/whyUploadFailed',
+      query: {'roomId': roomId},
+    );
+    if (data == null) return null;
+    if (data is Map) {
+      return (data['reason'] ?? data['message'] ?? data.toString()).toString();
+    }
+    final s = data.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recorder Endpoints (`/recorder/*` wraps response in `{ payload: ... }`)
+  // ---------------------------------------------------------------------------
+
+  dynamic _unwrapPayload(dynamic raw) {
+    if (raw is Map<String, dynamic> && raw.containsKey('payload')) {
+      return raw['payload'];
+    }
+    return raw;
+  }
+
+  Future<List<RecorderItem>> getRecorders() async {
+    final raw = await _request(
+      'GET',
+      '/recorder/list',
+      query: {'page': '1', 'pageSize': '100'},
+    );
+    final payload = _unwrapPayload(raw);
+    List<dynamic> list = const [];
+    if (payload is Map<String, dynamic> && payload['data'] is List) {
+      list = payload['data'] as List<dynamic>;
+    } else if (payload is List) {
+      list = payload;
+    }
+    final items = list
+        .whereType<Map<String, dynamic>>()
+        .map(RecorderItem.fromJson)
+        .toList();
+
+    // Enrich streamer owner/title/living via `/recorder/manager/live-info` (cached on backend)
+    if (items.isNotEmpty) {
+      try {
+        final liveRaw = await _request(
+          'POST',
+          '/recorder/manager/live-info',
+          jsonBody: {
+            'ids': items.map((e) => e.id).toList(),
+            'forceRequest': false,
+          },
+        );
+        final livePayload = _unwrapPayload(liveRaw);
+        if (livePayload is List) {
+          final byChannel = <String, Map<String, dynamic>>{};
+          for (final entry in livePayload.whereType<Map<String, dynamic>>()) {
+            final cid = entry['channelId']?.toString() ?? '';
+            if (cid.isNotEmpty) byChannel[cid] = entry;
+          }
+          return items.map((r) {
+            final info = byChannel[r.channelId];
+            if (info == null) return r;
+            final owner = (info['owner'] ?? '').toString().trim();
+            final title = (info['title'] ?? '').toString().trim();
+            final living = info['living'] == true;
+            return r.copyWith(
+              ownerName:
+                  (r.ownerName.startsWith('直播间 ') && owner.isNotEmpty)
+                      ? owner
+                      : null,
+              roomTitle: r.roomTitle.isEmpty && title.isNotEmpty ? title : null,
+              living: r.living || living,
+            );
+          }).toList();
+        }
+      } catch (_) {}
+    }
+    return items;
+  }
+
+  Future<Map<String, dynamic>> getRecorderConfig(String id) async {
+    final raw = await _request('GET', '/recorder/$id');
+    final payload = _unwrapPayload(raw);
+    if (payload is Map<String, dynamic>) return payload;
+    return const {};
+  }
+
+  Future<void> startRecord(String id) async {
+    await _request('POST', '/recorder/$id/start', jsonBody: {'id': id});
+  }
+
+  Future<void> stopRecord(String id) async {
+    await _request('POST', '/recorder/$id/stop', jsonBody: {'id': id});
+  }
+
+  Future<void> updateRecorderSettings({
+    required String id,
+    bool? autoRecord,
+    bool? onlyAudio,
+    bool? notifyEnabled,
+  }) async {
+    final current = Map<String, dynamic>.from(await getRecorderConfig(id));
+    current['id'] = id;
+    if (autoRecord != null) {
+      current['disableAutoCheck'] = !autoRecord;
+    }
+    if (onlyAudio != null) {
+      current['onlyAudio'] = onlyAudio;
+    }
+    if (notifyEnabled != null) {
+      current['liveStartNotification'] = notifyEnabled;
+      current['liveEndNotification'] = notifyEnabled;
+    }
+    await _request('PUT', '/recorder/$id', jsonBody: current);
+  }
+
+  Future<String?> getLiveStreamUrl(String id) async {
+    final raw = await _request('POST', '/recorder/$id/stream');
+    final payload = _unwrapPayload(raw);
+    if (payload is Map<String, dynamic>) {
+      final u = payload['url']?.toString();
+      if (u != null && u.isNotEmpty) {
+        if (u.startsWith('http://') || u.startsWith('https://')) return u;
+        return '$_baseUrl${u.startsWith('/') ? '' : '/'}$u';
+      }
+    }
+    return null;
+  }
+
+  Future<ResolvedChannel?> resolveChannel(String url) async {
+    final raw = await _request(
+      'GET',
+      '/recorder/manager/resolve-channel',
+      query: {'url': url},
+    );
+    final payload = _unwrapPayload(raw);
+    if (payload is Map<String, dynamic> &&
+        (payload['channelId']?.toString().isNotEmpty ?? false)) {
+      return ResolvedChannel.fromJson(payload, url);
+    }
+    return null;
+  }
+
+  /// Adds a live room using `defaultRecordConfig` from `@biliLive-tools/shared/enum.ts`.
+  Future<void> addRecorder({
+    required ResolvedChannel channel,
+    required bool autoRecord,
+    required bool useServerUploadTemplate,
+  }) async {
+    final body = <String, dynamic>{
+      'providerId': channel.providerId,
+      'channelId': channel.channelId,
+      'remarks': channel.owner,
+      'segment': '60',
+      'quality': 'highest',
+      'disableProvideCommentsWhenRecording': false,
+      'saveGiftDanma': false,
+      'saveSCDanma': true,
+      'saveDanmaStats2DB': false,
+      'streamPriorities': <String>[],
+      'sourcePriorities': <String>[],
+      'disableAutoCheck': !autoRecord,
+      'sendToWebhook': useServerUploadTemplate,
+      'noGlobalFollowFields': <String>[],
+      'saveCover': false,
+      'convert2Mp4': false,
+      'extra': {'owner': channel.owner},
+      'qualityRetry': 0,
+      'formatName': 'auto',
+      'useM3U8Proxy': false,
+      'codecName': 'auto',
+      'titleKeywords': '',
+      'segmentOnTitleChange': false,
+      'liveStartNotification': true,
+      'chargeLiveNotification': true,
+      'liveEndNotification': false,
+      'weight': 10,
+      'source': 'auto',
+      'videoFormat': 'auto',
+      'recorderType': 'ffmpeg',
+      'cookie': '',
+      'proxy': '',
+      'cookieMode': 'all',
+      'doubleScreen': true,
+      'useServerTimestamp': false,
+      'handleTime': [null, null],
+      'debugLevel': 'none',
+      'api': 'web',
+    };
+    await _request('POST', '/recorder/add', jsonBody: body);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Record History & Server VOD Playback
+  // ---------------------------------------------------------------------------
+
+  Future<List<RecordHistoryEntry>> getRecordHistory({
+    required String channelId,
+    required String providerId,
+  }) async {
+    final data = await _request(
+      'GET',
+      '/record-history/list',
+      query: {
+        'room_id': channelId,
+        'platform': providerId,
+        'page': '1',
+        'pageSize': '20',
+      },
+    );
+    if (data is Map<String, dynamic> && data['data'] is List) {
+      return (data['data'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(RecordHistoryEntry.fromJson)
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<String?> resolveVodPlayUrl(RecordHistoryEntry entry) async {
+    if (entry.videoFilePath != null && entry.videoFilePath!.isNotEmpty) {
+      final applied = await _request(
+        'POST',
+        '/common/applyVideoId',
+        jsonBody: {'videoPath': entry.videoFilePath},
+      );
+      if (applied is Map<String, dynamic>) {
+        final vid = applied['videoId']?.toString();
+        if (vid != null && vid.isNotEmpty) {
+          return '$_baseUrl/common/video/$vid';
+        }
+      }
+    }
+    if (entry.id > 0) {
+      final info = await _request('GET', '/record-history/file/${entry.id}');
+      if (info is Map<String, dynamic>) {
+        final fid = info['videoFileId']?.toString();
+        if (fid != null && fid.isNotEmpty) {
+          return '$_baseUrl/assets/download/$fid';
+        }
+      }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Task Queue Endpoints (`/task/*`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<QueueTaskItem>> getTasks() async {
+    final data = await _request('GET', '/task');
+    if (data is Map<String, dynamic> && data['list'] is List) {
+      final raw = (data['list'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(QueueTaskItem.fromJson)
+          .toList();
+      return QueueTaskItem.groupByPid(raw);
+    }
+    return const [];
+  }
+
+  Future<void> pauseTask(String taskId) async {
+    await _request('POST', '/task/$taskId/pause');
+  }
+
+  Future<void> resumeTask(String taskId) async {
+    await _request('POST', '/task/$taskId/resume');
+  }
+
+  Future<void> startTask(String taskId) async {
+    await _request('POST', '/task/$taskId/start');
+  }
+
+  Future<void> restartTask(String taskId) async {
+    await _request('POST', '/task/$taskId/restart');
+  }
+
+  Future<void> cancelTask(QueueTaskItem item) async {
+    if (item.type == 'ffmpeg') {
+      await _request('POST', '/task/${item.taskId}/interrupt');
+    } else {
+      await _request('POST', '/task/${item.taskId}/kill');
+    }
+  }
+
+  Future<void> removeTasksBatch(List<String> ids) async {
+    if (ids.isEmpty) return;
+    await _request('POST', '/task/removeBatch', jsonBody: {'ids': ids});
+  }
+
+  Future<void> removeTaskFile(String taskId) async {
+    await _request('POST', '/task/$taskId/removeFile');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Platform Accounts & One-Tap / QR Login (`/user/*`, `/bili/*`, `/douyu/*`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<PlatformUser>> getBiliUsers() async {
+    final data = await _request('GET', '/user/list');
+    if (data is List) {
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(PlatformUser.fromBiliJson)
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<List<PlatformUser>> getDouyuUsers() async {
+    try {
+      final data = await _request('GET', '/douyu/user/list');
+      if (data is List) {
+        return data
+            .whereType<Map<String, dynamic>>()
+            .map(PlatformUser.fromDouyuJson)
+            .toList();
+      }
+    } catch (_) {
+      // Older server versions without Douyu module return empty list gracefully.
+    }
+    return const [];
+  }
+
+  Future<({String id, String url})> startBiliLogin() async {
+    final data = await _request('POST', '/bili/login');
+    if (data is Map<String, dynamic>) {
+      return (
+        id: (data['id'] ?? '').toString(),
+        url: (data['url'] ?? '').toString(),
+      );
+    }
+    throw const ApiEndpointException('无法获取 B站授权地址');
+  }
+
+  Future<({String status, String? failReason})> pollBiliLogin(String id) async {
+    final data = await _request(
+      'GET',
+      '/bili/login/poll',
+      query: {'id': id},
+    );
+    if (data is Map<String, dynamic>) {
+      return (
+        status: (data['status'] ?? 'scan').toString(),
+        failReason: data['failReason']?.toString(),
+      );
+    }
+    return (status: 'scan', failReason: null);
+  }
+
+  Future<void> cancelBiliLogin(String id) async {
+    if (id.isEmpty) return;
+    try {
+      await _request('POST', '/bili/login/cancel', jsonBody: {'id': id});
+    } catch (_) {}
+  }
+
+  Future<void> refreshDouyuUser(int uid) async {
+    await _request('POST', '/douyu/user/update_auth', jsonBody: {'uid': uid});
+  }
+
+  Uri buildDanmaSseUri(String recorderId) {
+    return Uri.parse('$_baseUrl/sse/recorder/danma').replace(
+      queryParameters: {'auth': _passkey, 'id': recorderId},
+    );
+  }
+
+  Uri buildRunningTaskSseUri() {
+    return Uri.parse('$_baseUrl/sse/task/runningNum').replace(
+      queryParameters: {'auth': _passkey},
+    );
+  }
+}

@@ -1,0 +1,659 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/baolive_models.dart';
+import '../theme/flush_theme.dart';
+import 'api_client.dart';
+import 'native_bridge.dart';
+import 'sse_client.dart';
+import 'update_service.dart';
+
+/// Regex extractor for live room URLs pasted or shared from Bilibili / Douyu / Huya / Douyin / XHS.
+final RegExp kLiveUrlRegex = RegExp(
+  r'https?://(?:live\.bilibili\.com|b23\.tv|(?:www\.|m\.)?douyu\.com|(?:www\.|m\.)?huya\.com|live\.douyin\.com|v\.douyin\.com|xhslink\.com|www\.tiktok\.com)/[^\s"<>，。！]+',
+  caseSensitive: false,
+);
+
+class SentinelSummary {
+  const SentinelSummary({
+    required this.isNormal,
+    required this.message,
+    required this.actionLabel,
+    this.failedTask,
+    this.targetTab,
+  });
+
+  final bool isNormal;
+  final String message;
+  final String actionLabel;
+  final QueueTaskItem? failedTask;
+  final int? targetTab;
+}
+
+/// Central `ChangeNotifier` micro-kernel controller (BaoCode WorkbenchServices style).
+/// Zero reflection, zero codegen, surgical UI rebuilds.
+class BaoLiveController extends ChangeNotifier {
+  BaoLiveController() {
+    api = BaoLiveApiClient(onUnauthorized: _handleUnauthorized);
+  }
+
+  late final BaoLiveApiClient api;
+  final UpdateService updater = UpdateService();
+  final FlutterSecureStorage _secure = const FlutterSecureStorage();
+  SharedPreferences? _prefs;
+  AppReleaseInfo? _availableUpdate;
+
+  static const _kHostKey = 'baolive.host';
+  static const _kPasskeyFallback = 'baolive.passkey.fallback';
+  static const _kPaletteKey = 'baolive.palette';
+  static const _kAlertSwKey = 'baolive.sw_alert';
+  static const _kDiskSwKey = 'baolive.sw_disk';
+  static const _kLastClipKey = 'baolive.last_clip_url';
+
+  bool _booting = true;
+  bool _authenticated = false;
+  bool _refreshing = false;
+  BaoPaletteId _palette = BaoPaletteId.cloudMulti;
+
+  String _serverVersion = '';
+  int _latencyMs = 0;
+
+  List<RecorderItem> _recorders = const [];
+  List<QueueTaskItem> _tasks = const [];
+  List<PlatformUser> _biliUsers = const [];
+  List<PlatformUser> _douyuUsers = const [];
+  DiskSpaceInfo? _diskSpace;
+
+  bool _alertNotifyEnabled = true;
+  bool _diskNotifyEnabled = true;
+
+  int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:我的
+  String _roomFilter = 'all'; // 'all' | 'rec' | 'idle'
+  String _queueFilter = 'all'; // 'all' | 'run' | 'done'
+  String? _expandedTaskId;
+
+  // Pending quick-add URL detected from OS share intent or clipboard
+  String? _pendingQuickAddUrl;
+  String? _pendingRouteRoomId;
+
+  // Background polling, 1s clock tick for recording timers, and SSE task stream
+  Timer? _pollTimer;
+  Timer? _clockTimer;
+  BaoSseSubscription? _taskSse;
+
+  // State tracking for 4 key event notifications
+  final Set<String> _knownRecordingIds = <String>{};
+  final Set<String> _knownFailedTaskIds = <String>{};
+  bool _notifiedLowDisk = false;
+  bool _notifiedCookieExpiring = false;
+  bool _hasBaselineSnapshot = false;
+
+  // Getters
+  bool get isBooting => _booting;
+  bool get isAuthenticated => _authenticated;
+  bool get isRefreshing => _refreshing;
+  BaoPaletteId get palette => _palette;
+  String get serverHost => api.baseUrl;
+  String get savedPasskey => api.passkey;
+  String get serverVersion => _serverVersion;
+  int get latencyMs => _latencyMs;
+
+  List<RecorderItem> get recorders => _recorders;
+  List<QueueTaskItem> get tasks => _tasks;
+  List<PlatformUser> get biliUsers => _biliUsers;
+  List<PlatformUser> get douyuUsers => _douyuUsers;
+  DiskSpaceInfo? get diskSpace => _diskSpace;
+
+  bool get alertNotifyEnabled => _alertNotifyEnabled;
+  bool get diskNotifyEnabled => _diskNotifyEnabled;
+
+  int get currentTab => _currentTab;
+  String get roomFilter => _roomFilter;
+  String get queueFilter => _queueFilter;
+  String? get expandedTaskId => _expandedTaskId;
+  String? get pendingQuickAddUrl => _pendingQuickAddUrl;
+  String? get pendingRouteRoomId => _pendingRouteRoomId;
+  AppReleaseInfo? get availableUpdate => _availableUpdate;
+
+  int get recordingCount => _recorders.where((r) => r.isRecording).length;
+  int get activeQueueCount => _tasks.where((t) => t.isActive).length;
+  bool get hasQueueError => _tasks.any((t) => t.isError);
+  bool get hasAccountWarning {
+    final now = DateTime.now();
+    return _biliUsers.any((u) => u.isExpiringSoon(now)) ||
+        _douyuUsers.any((u) => u.isExpiringSoon(now)) ||
+        _availableUpdate != null;
+  }
+
+  /// Reclaimable bytes from completed FFmpeg / burn output tasks.
+  int get reclaimableBytes {
+    var sum = 0;
+    for (final t in _tasks) {
+      if (t.isCompleted && t.isEncoding && t.fileSizeBytes != null) {
+        sum += t.fileSizeBytes!;
+      }
+    }
+    return sum;
+  }
+
+  SentinelSummary get sentinel {
+    for (final t in _tasks) {
+      if (t.isError) {
+        final pct = t.effectiveProgress.round();
+        final suffix = pct > 0 ? ' ($pct%)' : '';
+        return SentinelSummary(
+          isNormal: false,
+          message: '${t.name}异常$suffix',
+          actionLabel: t.canRestart ? '续传 ›' : '查看 ›',
+          failedTask: t,
+          targetTab: 2,
+        );
+      }
+    }
+    final now = DateTime.now();
+    for (final u in [..._biliUsers, ..._douyuUsers]) {
+      final days = u.remainingDays(now);
+      if (days != null && days <= 3) {
+        return SentinelSummary(
+          isNormal: false,
+          message:
+              '${u.platform == 'bili' ? 'B站' : '斗鱼'}账号 ${u.name} 剩 ${days.clamp(0, 99)} 天过期',
+          actionLabel: '续期 ›',
+          targetTab: 3,
+        );
+      }
+    }
+    if (_diskSpace != null && _diskSpace!.freeGb < 15) {
+      return SentinelSummary(
+        isNormal: false,
+        message: '服务器可用磁盘仅剩 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB',
+        actionLabel: '清理 ›',
+        targetTab: 3,
+      );
+    }
+    return const SentinelSummary(
+      isNormal: true,
+      message: '全部录制与投稿队列运行正常',
+      actionLabel: '正常',
+      targetTab: 2,
+    );
+  }
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    _palette = BaoPaletteId.fromKey(_prefs?.getString(_kPaletteKey));
+    _alertNotifyEnabled = _prefs?.getBool(_kAlertSwKey) ?? true;
+    _diskNotifyEnabled = _prefs?.getBool(_kDiskSwKey) ?? true;
+
+    final savedHost = _prefs?.getString(_kHostKey) ?? '';
+    String savedKey = '';
+    try {
+      savedKey = (await _secure
+              .read(key: 'baolive_passkey')
+              .timeout(const Duration(seconds: 2))) ??
+          '';
+    } catch (_) {
+      savedKey = _prefs?.getString(_kPasskeyFallback) ?? '';
+    }
+
+    NativeBridge.instance.onSharedText = handleIncomingShareText;
+    NativeBridge.instance.onNotificationRoute = _handleNotificationRoute;
+    await NativeBridge.instance.init();
+
+    if (savedHost.isNotEmpty && savedKey.isNotEmpty) {
+      api.configure(baseUrl: savedHost, passkey: savedKey);
+      try {
+        final check = await api.testConnection(
+          hostInput: savedHost,
+          keyInput: savedKey,
+        );
+        _serverVersion = check.version;
+        _latencyMs = check.latencyMs;
+        _authenticated = true;
+        _startLiveLoops();
+        unawaited(refreshAll());
+      } on ApiAuthException {
+        await _clearSavedKeyOnly();
+        _authenticated = false;
+      } catch (_) {
+        // Keep credentials if network is temporarily unreachable, enter & auto-retry.
+        _authenticated = true;
+        _startLiveLoops();
+      }
+    }
+
+    _booting = false;
+    notifyListeners();
+    unawaited(checkAppUpdate(silent: true));
+  }
+
+  Future<AppReleaseInfo?> checkAppUpdate({bool silent = false}) async {
+    try {
+      final newer = await updater.checkForNewerRelease();
+      _availableUpdate = newer;
+      notifyListeners();
+      return newer;
+    } catch (_) {
+      if (!silent) rethrow;
+      return null;
+    }
+  }
+
+  void cyclePalette() {
+    _palette = _palette.next();
+    _prefs?.setString(_kPaletteKey, _palette.key);
+    notifyListeners();
+  }
+
+  void setTab(int idx) {
+    if (_currentTab == idx) return;
+    _currentTab = idx;
+    notifyListeners();
+  }
+
+  void setRoomFilter(String f) {
+    _roomFilter = f;
+    notifyListeners();
+  }
+
+  void setQueueFilter(String f) {
+    _queueFilter = f;
+    notifyListeners();
+  }
+
+  void toggleExpandedTask(String taskId) {
+    _expandedTaskId = (_expandedTaskId == taskId) ? null : taskId;
+    notifyListeners();
+  }
+
+  void setAlertNotify(bool v) {
+    _alertNotifyEnabled = v;
+    _prefs?.setBool(_kAlertSwKey, v);
+    notifyListeners();
+  }
+
+  void setDiskNotify(bool v) {
+    _diskNotifyEnabled = v;
+    _prefs?.setBool(_kDiskSwKey, v);
+    notifyListeners();
+  }
+
+  Future<VersionCheckResult> testServer({
+    required String host,
+    required String key,
+  }) {
+    return api.testConnection(hostInput: host, keyInput: key);
+  }
+
+  Future<VersionCheckResult> connectAndLogin({
+    required String host,
+    required String key,
+  }) async {
+    final res = await api.testConnection(hostInput: host, keyInput: key);
+    api.configure(baseUrl: res.normalizedHost, passkey: key.trim());
+
+    await _prefs?.setString(_kHostKey, res.normalizedHost);
+    try {
+      await _secure
+          .write(key: 'baolive_passkey', value: key.trim())
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      await _prefs?.setString(_kPasskeyFallback, key.trim());
+    }
+
+    _serverVersion = res.version;
+    _latencyMs = res.latencyMs;
+    _authenticated = true;
+    _currentTab = 0;
+    _hasBaselineSnapshot = false;
+    _startLiveLoops();
+    notifyListeners();
+    await refreshAll();
+    return res;
+  }
+
+  Future<void> logout() async {
+    _stopLiveLoops();
+    await _clearSavedKeyOnly();
+    _authenticated = false;
+    _recorders = const [];
+    _tasks = const [];
+    _biliUsers = const [];
+    _douyuUsers = const [];
+    _diskSpace = null;
+    notifyListeners();
+  }
+
+  void _handleUnauthorized() {
+    if (!_authenticated) return;
+    logout();
+  }
+
+  Future<void> _clearSavedKeyOnly() async {
+    try {
+      await _secure
+          .delete(key: 'baolive_passkey')
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    await _prefs?.remove(_kPasskeyFallback);
+  }
+
+  void _startLiveLoops() {
+    _stopLiveLoops();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => refreshAll(silent: true),
+    );
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_recorders.any((r) => r.isRecording)) {
+        notifyListeners();
+      }
+    });
+    _taskSse = BaoSseSubscription(
+      uriBuilder: api.buildRunningTaskSseUri,
+      onData: (_) => refreshTasksOnly(),
+    )..start();
+  }
+
+  void _stopLiveLoops() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _taskSse?.dispose();
+    _taskSse = null;
+  }
+
+  Future<void> refreshTasksOnly() async {
+    if (!_authenticated) return;
+    try {
+      final list = await api.getTasks();
+      _tasks = list;
+      _evaluateKeyAlerts();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> refreshAll({bool silent = false}) async {
+    if (!_authenticated) return;
+    if (!silent) {
+      _refreshing = true;
+      notifyListeners();
+    }
+
+    try {
+      final results = await Future.wait<Object?>([
+        api.pingVersion().then<Object?>((v) => v).catchError((_) => null),
+        api.getRecorders().then<Object?>((v) => v).catchError((_) => null),
+        api.getTasks().then<Object?>((v) => v).catchError((_) => null),
+        api.getDiskSpace().then<Object?>((v) => v).catchError((_) => null),
+        api.getBiliUsers().then<Object?>((v) => v).catchError((_) => null),
+        api.getDouyuUsers().then<Object?>((v) => v).catchError((_) => null),
+      ]);
+
+      final ping = results[0];
+      if (ping is (String, int)) {
+        if (ping.$1.isNotEmpty) _serverVersion = ping.$1;
+        _latencyMs = ping.$2;
+      }
+      if (results[1] is List<RecorderItem>) {
+        _recorders = results[1] as List<RecorderItem>;
+      }
+      if (results[2] is List<QueueTaskItem>) {
+        _tasks = results[2] as List<QueueTaskItem>;
+      }
+      if (results[3] is DiskSpaceInfo) {
+        _diskSpace = results[3] as DiskSpaceInfo;
+      }
+      if (results[4] is List<PlatformUser>) {
+        _biliUsers = results[4] as List<PlatformUser>;
+      }
+      if (results[5] is List<PlatformUser>) {
+        _douyuUsers = results[5] as List<PlatformUser>;
+      }
+
+      _evaluateKeyAlerts();
+    } finally {
+      _refreshing = false;
+      notifyListeners();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4 Key Event Push Notifications (Open stream, Upload stuck, Low disk, Cookie)
+  // ---------------------------------------------------------------------------
+
+  void _evaluateKeyAlerts() {
+    if (!_hasBaselineSnapshot) {
+      _knownRecordingIds
+        ..clear()
+        ..addAll(_recorders.where((r) => r.isRecording).map((r) => r.id));
+      _knownFailedTaskIds
+        ..clear()
+        ..addAll(_tasks.where((t) => t.isError).map((t) => t.taskId));
+      _hasBaselineSnapshot = true;
+      return;
+    }
+
+    if (_alertNotifyEnabled) {
+      for (final r in _recorders) {
+        if (r.isRecording && !_knownRecordingIds.contains(r.id)) {
+          _knownRecordingIds.add(r.id);
+          if (r.liveStartNotification) {
+            NativeBridge.instance.showAlertNotification(
+              id: r.id.hashCode & 0x7FFFFFFF,
+              title: '${r.ownerName} 已开播并开始录制',
+              body: r.roomTitle.isNotEmpty ? r.roomTitle : '${r.platformLabel}直播录制中',
+              route: 'room:${r.id}',
+            );
+          }
+        } else if (!r.isRecording) {
+          _knownRecordingIds.remove(r.id);
+        }
+      }
+
+      for (final t in _tasks) {
+        if (t.isError && !_knownFailedTaskIds.contains(t.taskId)) {
+          _knownFailedTaskIds.add(t.taskId);
+          NativeBridge.instance.showAlertNotification(
+            id: t.taskId.hashCode & 0x7FFFFFFF,
+            title: '队列任务异常：${t.name}',
+            body: t.conciseSubtitle,
+            route: 'tab:2',
+          );
+        } else if (!t.isError) {
+          _knownFailedTaskIds.remove(t.taskId);
+        }
+      }
+
+      final now = DateTime.now();
+      final expiring = [..._biliUsers, ..._douyuUsers]
+          .where((u) => (u.remainingDays(now) ?? 99) <= 2)
+          .toList();
+      if (expiring.isNotEmpty && !_notifiedCookieExpiring) {
+        _notifiedCookieExpiring = true;
+        final u = expiring.first;
+        NativeBridge.instance.showAlertNotification(
+          id: 9002,
+          title: '${u.platform == 'bili' ? 'B站' : '斗鱼'}账号即将过期',
+          body: '${u.name} 登录态不足 2 天，点击一键续期',
+          route: 'tab:3',
+        );
+      } else if (expiring.isEmpty) {
+        _notifiedCookieExpiring = false;
+      }
+    }
+
+    if (_diskNotifyEnabled && _diskSpace != null) {
+      if (_diskSpace!.freeGb < 15 && !_notifiedLowDisk) {
+        _notifiedLowDisk = true;
+        NativeBridge.instance.showAlertNotification(
+          id: 9001,
+          title: '服务器磁盘空间不足',
+          body: '剩余 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB，建议清理已完成录像',
+          route: 'tab:3',
+        );
+      } else if (_diskSpace!.freeGb >= 20) {
+        _notifiedLowDisk = false;
+      }
+    }
+  }
+
+  void _handleNotificationRoute(String route) {
+    if (route.startsWith('tab:')) {
+      final idx = int.tryParse(route.substring(4));
+      if (idx != null && idx >= 0 && idx <= 3) {
+        _currentTab = idx;
+        notifyListeners();
+      }
+    } else if (route.startsWith('room:')) {
+      _pendingRouteRoomId = route.substring(5);
+      notifyListeners();
+    }
+  }
+
+  String? consumePendingRouteRoomId() {
+    final v = _pendingRouteRoomId;
+    _pendingRouteRoomId = null;
+    return v;
+  }
+
+  // ---------------------------------------------------------------------------
+  // System Share & Clipboard Sensing Quick-Add
+  // ---------------------------------------------------------------------------
+
+  void handleIncomingShareText(String rawText) {
+    final match = kLiveUrlRegex.firstMatch(rawText);
+    final url = match?.group(0) ?? (rawText.startsWith('http') ? rawText.trim() : null);
+    if (url != null && url.isNotEmpty) {
+      _pendingQuickAddUrl = url;
+      notifyListeners();
+    }
+  }
+
+  Future<void> checkClipboardForLiveUrl({bool forceOpenSheet = false}) async {
+    if (!_authenticated) return;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      final match = kLiveUrlRegex.firstMatch(text);
+      if (match != null) {
+        final url = match.group(0)!;
+        final lastSeen = _prefs?.getString(_kLastClipKey);
+        final alreadyMonitored = _recorders.any(
+          (r) => r.channelUrl.isNotEmpty && url.contains(r.channelId),
+        );
+        if (forceOpenSheet || (url != lastSeen && !alreadyMonitored)) {
+          await _prefs?.setString(_kLastClipKey, url);
+          _pendingQuickAddUrl = url;
+          notifyListeners();
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (forceOpenSheet) {
+      _pendingQuickAddUrl = '';
+      notifyListeners();
+    }
+  }
+
+  String? consumePendingQuickAddUrl() {
+    final v = _pendingQuickAddUrl;
+    _pendingQuickAddUrl = null;
+    return v;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Quick Actions (Home 4 Bare Duotone Actions, Room Controls, Queue Actions)
+  // ---------------------------------------------------------------------------
+
+  Future<String> retryAllFailed() async {
+    var count = 0;
+    for (final t in _tasks) {
+      if (t.isError && t.canRestart) {
+        await api.restartTask(t.taskId);
+        count++;
+      } else if (t.isPaused) {
+        await api.resumeTask(t.taskId);
+        count++;
+      }
+    }
+    final abnormalWebhooks = await api.testWebhook().catchError((_) => const <Map<String, dynamic>>[]);
+    if (abnormalWebhooks.isNotEmpty) {
+      final ids = abnormalWebhooks
+          .map((e) => (e['id'] ?? '').toString())
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (ids.isNotEmpty) {
+        await api.handleWebhook(ids);
+        count += ids.length;
+      }
+    }
+    await refreshAll(silent: true);
+    return count > 0 ? '已触发 $count 项续传与重试' : '当前无异常任务需重试';
+  }
+
+  Future<String> runSelfCheck() async {
+    final abnormal = await api.testWebhook();
+    await refreshAll(silent: true);
+    if (abnormal.isEmpty && !hasAccountWarning && !hasQueueError) {
+      return '投稿配置与账号状态自检正常';
+    }
+    if (abnormal.isNotEmpty) {
+      return '发现 ${abnormal.length} 条未闭合录播记录，可点重试修复';
+    }
+    if (hasAccountWarning) {
+      return '检测到平台账号临近过期，请前往「我的」续期';
+    }
+    return '队列存在待续传任务';
+  }
+
+  Future<String> cleanCompletedOutputs() async {
+    final completedEncodes = _tasks
+        .where((t) => t.isCompleted && t.isEncoding)
+        .toList();
+    final completedIds = _tasks
+        .where((t) => t.isCompleted)
+        .map((t) => t.taskId)
+        .toList();
+
+    var freed = 0;
+    for (final item in completedEncodes) {
+      try {
+        await api.removeTaskFile(item.taskId);
+        freed += item.fileSizeBytes ?? 0;
+      } catch (_) {}
+    }
+    if (completedIds.isNotEmpty) {
+      await api.removeTasksBatch(completedIds);
+    }
+    await refreshAll(silent: true);
+    if (freed > 0) {
+      return '已清理并释放 ${formatBytes(freed)} 空间';
+    }
+    if (completedIds.isNotEmpty) {
+      return '已清理 ${completedIds.length} 条已完成任务记录';
+    }
+    return '暂无可清理的已完成缓存';
+  }
+
+  Future<void> clearFinishedQueueRecords() async {
+    final ids = _tasks
+        .where((t) => t.isCompleted || t.isError)
+        .map((t) => t.taskId)
+        .toList();
+    if (ids.isEmpty) return;
+    await api.removeTasksBatch(ids);
+    await refreshTasksOnly();
+  }
+
+  @override
+  void dispose() {
+    _stopLiveLoops();
+    super.dispose();
+  }
+}
