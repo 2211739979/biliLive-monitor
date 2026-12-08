@@ -177,9 +177,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 8),
                       FlushUnderlineField(
-                        label: '密钥',
+                        label: '访问密码',
                         controller: _keyCtrl,
-                        hintText: '请输入服务器密钥',
+                        hintText: '',
                         obscureText: !_showKey,
                         onSubmitted: (_) => _handleConfirm(),
                         leading: const BareDuotoneIcon(

@@ -5,7 +5,7 @@ import 'dart:io';
 import '../models/baolive_models.dart';
 
 class ApiAuthException implements Exception {
-  const ApiAuthException([this.message = '密钥错误或登录已失效']);
+  const ApiAuthException([this.message = '访问密码不对或已失效']);
   final String message;
   @override
   String toString() => message;
@@ -70,7 +70,7 @@ class BaoLiveApiClient {
     final normalized = normalizeHost(hostInput);
     final key = keyInput.trim();
     if (normalized.isEmpty || key.isEmpty) {
-      throw const ApiEndpointException('请输入服务器地址和密钥');
+      throw const ApiEndpointException('请填写地址和访问密码');
     }
 
     final uri = Uri.tryParse('$normalized/common/version');
@@ -88,7 +88,7 @@ class BaoLiveApiClient {
       sw.stop();
 
       if (res.statusCode == 401 || res.statusCode == 403) {
-        throw const ApiAuthException('密钥错误');
+        throw const ApiAuthException('访问密码不对');
       }
       if (body.contains('id="app"') || body.contains('<!DOCTYPE html')) {
         throw const ApiEndpointException('请填写 18010 接口地址，勿填 3000 网页端口');

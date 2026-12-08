@@ -207,7 +207,7 @@ class MineScreen extends StatelessWidget {
 
                     _MineFlushRow(
                       icon: BareIconKind.server,
-                      title: '服务器与密钥',
+                      title: '服务器',
                       trailing: Text(
                         serverStatusText,
                         style: numStyle(

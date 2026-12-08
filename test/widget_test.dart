@@ -231,7 +231,7 @@ void main() {
 
     expect(find.text('连接服务器'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);
-    expect(find.text('密钥'), findsOneWidget);
+    expect(find.text('访问密码'), findsOneWidget);
     expect(find.text('联通测试'), findsOneWidget);
     expect(find.text('确认连接'), findsOneWidget);
 
