@@ -1,0 +1,673 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
+import '../models/baolive_models.dart';
+import '../theme/flush_theme.dart';
+import 'flush_primitives.dart';
+
+/// Shared network image headers (`no-referrer` behavior + standard mobile UA)
+/// so Bilibili / Douyin / Huya CDN avatars & live covers load reliably.
+const Map<String, String> kMediaHeaders = {
+  'User-Agent':
+      'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+};
+
+/// ColorFilter matrix that gently desaturates paused rooms.
+const ColorFilter _kPausedGrayscale = ColorFilter.matrix(<double>[
+  0.24, 0.70, 0.06, 0, 12,
+  0.24, 0.70, 0.06, 0, 12,
+  0.24, 0.70, 0.06, 0, 12,
+  0,    0,    0,    1, 0,
+]);
+
+/// Deterministic soft pastel palette for fallback initials when a platform
+/// returns neither cover nor avatar.
+class _PastelPair {
+  const _PastelPair(this.bg, this.fg);
+  final Color bg;
+  final Color fg;
+}
+
+const _kPastels = <_PastelPair>[
+  _PastelPair(Color(0xFFE6F0FD), Color(0xFF2563EB)),
+  _PastelPair(Color(0xFFFDECEC), Color(0xFFE5484D)),
+  _PastelPair(Color(0xFFE5F6EE), Color(0xFF0E9F6E)),
+  _PastelPair(Color(0xFFFEF3E0), Color(0xFFD97706)),
+  _PastelPair(Color(0xFFEEEAFE), Color(0xFF6D28D9)),
+  _PastelPair(Color(0xFFE4F4FB), Color(0xFF0284C7)),
+];
+
+_PastelPair _pastelForRoom(RecorderItem room) {
+  final seed = room.ownerName.isNotEmpty
+      ? room.ownerName.codeUnits.fold<int>(0, (a, b) => a + b)
+      : room.id.hashCode;
+  return _kPastels[seed.abs() % _kPastels.length];
+}
+
+String _initialChar(RecorderItem room) {
+  final name = room.ownerName.trim();
+  if (name.isEmpty) return '直';
+  return String.fromCharCode(name.runes.first);
+}
+
+/// Hollow slate ring for quiet `监听中` state (never competes with red live dots).
+class HollowStatusDot extends StatelessWidget {
+  const HollowStatusDot({super.key, this.size = 7, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: color ?? const Color(0xFF94A3B8),
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable network image with graceful zero-broken-icon fallback.
+class _SafeRoomImage extends StatelessWidget {
+  const _SafeRoomImage({
+    required this.url,
+    required this.fallback,
+    this.alignment = Alignment.center,
+  });
+
+  final String? url;
+  final Widget fallback;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url?.trim();
+    if (u == null || !u.startsWith('http')) return fallback;
+    return Image.network(
+      u,
+      fit: BoxFit.cover,
+      alignment: alignment,
+      headers: kMediaHeaders,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => fallback,
+      frameBuilder: (context, child, frame, wasSync) {
+        if (wasSync || frame != null) return child;
+        return fallback;
+      },
+    );
+  }
+}
+
+class _InitialAvatarFallback extends StatelessWidget {
+  const _InitialAvatarFallback({
+    required this.room,
+    this.fontSize = 20,
+    this.circle = true,
+  });
+
+  final RecorderItem room;
+  final double fontSize;
+  final bool circle;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _pastelForRoom(room);
+    return Container(
+      alignment: circle ? Alignment.center : const Alignment(-0.36, 0),
+      decoration: BoxDecoration(
+        color: p.bg,
+        shape: circle ? BoxShape.circle : BoxShape.rectangle,
+      ),
+      child: Text(
+        _initialChar(room),
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+          color: p.fg,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveCoverFallback extends StatelessWidget {
+  const _LiveCoverFallback({required this.room});
+  final RecorderItem room;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _pastelForRoom(room);
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            p.fg.withValues(alpha: 0.85),
+            p.fg.withValues(alpha: 0.55),
+          ],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.88),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          _initialChar(room),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: p.fg,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 2-Column Frameless Monitor Wall Tile (used in Home 2×3 wall & Rooms Grid mode).
+/// Live/recording: full-color 16:9.5 `coverUrl` + dark translucent live timer badge.
+/// Offline: frosted `avatarUrl` backdrop + crisp centered circular avatar.
+/// Paused: gently desaturated & softened.
+class RoomMonitorTile extends StatelessWidget {
+  const RoomMonitorTile({
+    super.key,
+    required this.room,
+    required this.now,
+    required this.onTap,
+  });
+
+  final RecorderItem room;
+  final DateTime now;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    final isRec = room.isRecording;
+    final isLive = isRec || room.living;
+    final isSkip = room.runStatus == RoomRunStatus.skipped;
+    final isPaused = !isLive && room.disableAutoCheck;
+
+    final primaryLiveUrl =
+        (room.coverUrl != null && room.coverUrl!.isNotEmpty)
+            ? room.coverUrl
+            : room.avatarUrl;
+
+    Widget visual;
+    if (isLive) {
+      visual = _SafeRoomImage(
+        url: primaryLiveUrl,
+        fallback: _LiveCoverFallback(room: room),
+      );
+    } else {
+      final p = _pastelForRoom(room);
+      final hasAvatar = room.avatarUrl != null && room.avatarUrl!.isNotEmpty;
+      final circleAvatar = Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF181D27).withValues(alpha: 0.14),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.92),
+            width: 2.2,
+          ),
+        ),
+        child: ClipOval(
+          child: _SafeRoomImage(
+            url: room.avatarUrl,
+            fallback: _InitialAvatarFallback(room: room, fontSize: 19),
+          ),
+        ),
+      );
+
+      visual = Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasAvatar)
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Opacity(
+                opacity: 0.45,
+                child: _SafeRoomImage(
+                  url: room.avatarUrl,
+                  fallback: ColoredBox(color: p.bg),
+                ),
+              ),
+            )
+          else
+            ColoredBox(color: p.bg.withValues(alpha: 0.72)),
+          ColoredBox(
+            color: Colors.white.withValues(alpha: hasAvatar ? 0.34 : 0.15),
+          ),
+          Center(child: circleAvatar),
+        ],
+      );
+
+      if (isPaused) {
+        visual = ColorFiltered(
+          colorFilter: _kPausedGrayscale,
+          child: Opacity(opacity: 0.68, child: visual),
+        );
+      }
+    }
+
+    // Top-left status badge
+    Widget badge;
+    if (isRec) {
+      badge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF181D27).withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusDot(color: t.red, size: 6),
+            const SizedBox(width: 5),
+            Text(
+              room.elapsedText(now),
+              style: numStyle(
+                const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (isSkip) {
+      badge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF181D27).withValues(alpha: 0.74),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusDot(color: t.amber, size: 6),
+            const SizedBox(width: 5),
+            Text(
+              room.living ? '直播中' : '已停录',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (isPaused) {
+      badge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          '已暂停',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: t.ink3,
+          ),
+        ),
+      );
+    } else {
+      badge = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HollowStatusDot(size: 6),
+            const SizedBox(width: 4),
+            Text(
+              '监听中',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: t.ink2,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final subLine = isLive
+        ? (room.roomTitle.isNotEmpty ? room.roomTitle : room.metaSummary)
+        : (isPaused ? '已暂停监听' : '等待开播');
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9.5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  visual,
+                  Positioned(left: 7, top: 7, child: badge),
+                  Positioned(
+                    right: 7,
+                    bottom: 6,
+                    child: Text(
+                      room.platformLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: isLive
+                            ? Colors.white.withValues(alpha: 0.92)
+                            : const Color(0xFF181D27).withValues(alpha: 0.50),
+                        shadows: isLive
+                            ? const [
+                                Shadow(
+                                  color: Color(0x73000000),
+                                  blurRadius: 3,
+                                  offset: Offset(0, 1),
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            room.ownerName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: isPaused ? FontWeight.w500 : FontWeight.w600,
+              color: isPaused ? t.ink3 : t.ink1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subLine,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              color: t.ink3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-bleed Left-Solid -> Right-Fade seamless horizontal strip row
+/// for `录制` (RoomsScreen) list mode.
+/// Left media dissolves smoothly rightward via hardware `ShaderMask` into `#FFFFFF`.
+class RoomFadeStripRow extends StatelessWidget {
+  const RoomFadeStripRow({
+    super.key,
+    required this.room,
+    required this.now,
+    required this.hasBottomBorder,
+    required this.onTap,
+  });
+
+  final RecorderItem room;
+  final DateTime now;
+  final bool hasBottomBorder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    final isRec = room.isRecording;
+    final isLive = isRec || room.living;
+    final isSkip = room.runStatus == RoomRunStatus.skipped;
+    final isPaused = !isLive && room.disableAutoCheck;
+
+    final imageUrl = isLive
+        ? ((room.coverUrl != null && room.coverUrl!.isNotEmpty)
+            ? room.coverUrl
+            : room.avatarUrl)
+        : room.avatarUrl;
+
+    Widget media = _SafeRoomImage(
+      url: imageUrl,
+      alignment: Alignment.centerLeft,
+      fallback: isLive
+          ? _LiveCoverFallback(room: room)
+          : _InitialAvatarFallback(room: room, fontSize: 22, circle: false),
+    );
+
+    if (isPaused) {
+      media = ColorFiltered(
+        colorFilter: _kPausedGrayscale,
+        child: Opacity(opacity: 0.56, child: media),
+      );
+    } else if (!isLive) {
+      media = Opacity(opacity: 0.88, child: media);
+    }
+
+    // Hardware ShaderMask: solid on the left, smooth dissolve into pure white on the right
+    final fadedMedia = ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => const LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          Color(0xFFFFFFFF),
+          Color(0xEBFFFFFF),
+          Color(0x6BFFFFFF),
+          Color(0x00FFFFFF),
+        ],
+        stops: [0.0, 0.34, 0.64, 0.96],
+      ).createShader(bounds),
+      child: media,
+    );
+
+    Widget rightWidget;
+    if (isRec) {
+      rightWidget = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StatusDot(color: t.red, size: 6.5),
+              const SizedBox(width: 5),
+              Text(
+                room.elapsedText(now),
+                style: numStyle(
+                  TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: t.red,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '看直播 ›',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: t.red.withValues(alpha: 0.88),
+            ),
+          ),
+        ],
+      );
+    } else if (isSkip) {
+      rightWidget = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StatusDot(color: t.amber, size: 6.5),
+          const SizedBox(width: 5),
+          Text(
+            room.living ? '直播中' : '已停录',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: t.amber,
+            ),
+          ),
+        ],
+      );
+    } else if (isPaused) {
+      rightWidget = Text(
+        '已暂停监听',
+        style: TextStyle(
+          fontSize: 12,
+          color: t.ink3,
+        ),
+      );
+    } else {
+      rightWidget = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const HollowStatusDot(size: 6.5),
+          const SizedBox(width: 5),
+          Text(
+            '监听中',
+            style: TextStyle(
+              fontSize: 12,
+              color: t.ink2,
+            ),
+          ),
+        ],
+      );
+    }
+
+    final subText = isRec
+        ? '${room.platformLabel} · ${room.metaSummary}'
+        : (isPaused
+            ? '${room.platformLabel} · 已暂停自动录制'
+            : '${room.platformLabel} · ${room.roomTitle.isNotEmpty ? room.roomTitle : '等待开播'}');
+
+    return Material(
+      color: t.canvas,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 74,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: hasBottomBorder
+                  ? BorderSide(color: t.line, width: 1)
+                  : BorderSide.none,
+            ),
+          ),
+          child: Stack(
+            children: [
+              // Full-bleed left media dissolving seamlessly rightward
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 164,
+                child: fadedMedia,
+              ),
+              if (isRec)
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: t.red,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              // Foreground text starting cleanly in the dissolved pure-white zone
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(120, 0, 20, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              room.ownerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: isPaused
+                                    ? FontWeight.w500
+                                    : FontWeight.w600,
+                                color: isPaused ? t.ink3 : t.ink1,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: isRec ? t.ink2 : t.ink3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      rightWidget,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

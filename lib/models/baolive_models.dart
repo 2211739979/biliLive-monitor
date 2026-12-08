@@ -22,6 +22,8 @@ class RecorderItem {
     this.progressTimeText,
     this.recordedSizeBytes,
     this.usedStream,
+    this.avatarUrl,
+    this.coverUrl,
     this.rawConfig = const {},
   });
 
@@ -42,9 +44,19 @@ class RecorderItem {
   final String? progressTimeText;
   final int? recordedSizeBytes;
   final String? usedStream;
+  final String? avatarUrl;
+  final String? coverUrl;
   final Map<String, dynamic> rawConfig;
 
   bool get isRecording => state == 'recording';
+
+  /// Strict visual priority: recording (0) -> living/skipped (1) -> monitoring (2) -> paused (3).
+  int get visualSortRank {
+    if (isRecording) return 0;
+    if (living || tempStopIntervalCheck) return 1;
+    if (disableAutoCheck) return 3;
+    return 2;
+  }
 
   RoomRunStatus get runStatus {
     if (isRecording) return RoomRunStatus.recording;
@@ -113,6 +125,8 @@ class RecorderItem {
     bool? liveStartNotification,
     int? recordStartTimeMs,
     String? progressTimeText,
+    String? avatarUrl,
+    String? coverUrl,
     Map<String, dynamic>? rawConfig,
   }) {
     return RecorderItem(
@@ -135,6 +149,8 @@ class RecorderItem {
       progressTimeText: progressTimeText ?? this.progressTimeText,
       recordedSizeBytes: recordedSizeBytes,
       usedStream: usedStream,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      coverUrl: coverUrl ?? this.coverUrl,
       rawConfig: rawConfig ?? this.rawConfig,
     );
   }
@@ -162,6 +178,10 @@ class RecorderItem {
             : (extraOwner.isNotEmpty ? extraOwner : '直播间 $channelId'));
 
     final liveTitle = (liveInfo['title'] ?? '').toString().trim();
+    final rawAvatar = (liveInfo['avatar'] ?? extra['avatar'] ?? '').toString().trim();
+    final rawCover = (liveInfo['cover'] ?? extra['cover'] ?? '').toString().trim();
+    final avatarUrl = rawAvatar.startsWith('http') ? rawAvatar : null;
+    final coverUrl = rawCover.startsWith('http') ? rawCover : null;
 
     String? progTime;
     final progressMap = handle?['progress'];
@@ -211,6 +231,8 @@ class RecorderItem {
       progressTimeText: progTime,
       recordedSizeBytes: sizeBytes,
       usedStream: json['usedStream']?.toString(),
+      avatarUrl: avatarUrl,
+      coverUrl: coverUrl,
       rawConfig: json,
     );
   }

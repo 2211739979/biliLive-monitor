@@ -273,6 +273,8 @@ class BaoLiveApiClient {
             final owner = (info['owner'] ?? '').toString().trim();
             final title = (info['title'] ?? '').toString().trim();
             final living = info['living'] == true;
+            final rawAvatar = (info['avatar'] ?? '').toString().trim();
+            final rawCover = (info['cover'] ?? '').toString().trim();
             return r.copyWith(
               ownerName:
                   (r.ownerName.startsWith('直播间 ') && owner.isNotEmpty)
@@ -280,6 +282,8 @@ class BaoLiveApiClient {
                       : null,
               roomTitle: r.roomTitle.isEmpty && title.isNotEmpty ? title : null,
               living: r.living || living,
+              avatarUrl: rawAvatar.startsWith('http') ? rawAvatar : null,
+              coverUrl: rawCover.startsWith('http') ? rawCover : null,
             );
           }).toList();
         }

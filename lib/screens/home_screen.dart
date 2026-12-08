@@ -5,6 +5,7 @@ import '../services/baolive_controller.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
+import '../widgets/room_media.dart';
 import 'quick_add_sheet.dart';
 
 /// 1:1 Pure-White Flush Home Screen (`① 首页`).
@@ -30,17 +31,14 @@ class HomeScreen extends StatelessWidget {
     final freeText =
         disk != null ? '${disk.freeGb.toStringAsFixed(1)}G' : '--';
 
-    // Sort active recordings first so the lead item showcases live timer + `看直播 ›`.
+    // Strict priority: recording -> living/skipped -> monitoring -> paused.
     final sorted = List<RecorderItem>.from(rooms)
-      ..sort((a, b) {
-        final sa = a.isRecording ? 0 : (a.living ? 1 : 2);
-        final sb = b.isRecording ? 0 : (b.living ? 1 : 2);
-        return sa.compareTo(sb);
-      });
+      ..sort((a, b) => a.visualSortRank.compareTo(b.visualSortRank));
 
-    final lead = sorted.isNotEmpty ? sorted.first : null;
-    final subRooms =
-        sorted.length > 1 ? sorted.sublist(1) : const <RecorderItem>[];
+    const maxHomeRooms = 6;
+    final visibleRooms = sorted.take(maxHomeRooms).toList();
+    final hiddenCount =
+        sorted.length > maxHomeRooms ? sorted.length - maxHomeRooms : 0;
     final sentinel = controller.sentinel;
 
     return ColoredBox(
@@ -51,7 +49,7 @@ class HomeScreen extends StatelessWidget {
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -151,7 +149,7 @@ class HomeScreen extends StatelessWidget {
                                     fontSize: 30,
                                     height: 1,
                                     fontWeight: FontWeight.w700,
-                                    color: t.red,
+                                    color: recCount > 0 ? t.red : t.ink1,
                                   ),
                                 ),
                               ),
@@ -196,16 +194,15 @@ class HomeScreen extends StatelessWidget {
 
           // Unbroken Pure #FFFFFF Mother Canvas curving 24px over Header
           Expanded(
-            child: Transform.translate(
-              offset: const Offset(0, -18),
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: t.canvas,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
-                  ),
+            child: Container(
+              width: double.infinity,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: t.canvas,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
                 ),
+              ),
                 child: RefreshIndicator(
                   color: t.navActive,
                   backgroundColor: t.canvas,
@@ -337,26 +334,56 @@ class HomeScreen extends StatelessWidget {
 
                       // Flush Section Header
                       Padding(
-                        padding: const EdgeInsets.only(top: 20, bottom: 4),
+                        padding: const EdgeInsets.only(top: 18, bottom: 12),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '直播间',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                                color: t.ink1,
-                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  '直播间',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: t.ink1,
+                                  ),
+                                ),
+                                if (sorted.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    recCount > 0
+                                        ? '$recCount 路直播中'
+                                        : '精选 ${visibleRooms.length} / ${sorted.length}',
+                                    style: numStyle(
+                                      TextStyle(
+                                        fontSize: 12,
+                                        color: t.ink3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             GestureDetector(
                               onTap: () => controller.setTab(1),
-                              child: Text(
-                                '全部 ›',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: t.ink3,
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 2,
+                                ),
+                                child: Text(
+                                  sorted.isNotEmpty
+                                      ? '全部 ${sorted.length} 路 ›'
+                                      : '全部 ›',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: t.blue,
+                                  ),
                                 ),
                               ),
                             ),
@@ -364,7 +391,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
 
-                      if (lead == null)
+                      if (visibleRooms.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 38),
                           child: Center(
@@ -378,25 +405,63 @@ class HomeScreen extends StatelessWidget {
                           ),
                         )
                       else ...[
-                        _LeadRoomRow(
-                          room: lead,
-                          now: now,
-                          hasBottomBorder: subRooms.isNotEmpty,
-                          onTap: () => onOpenRoom(lead),
-                        ),
-                        for (var i = 0; i < subRooms.length; i++)
-                          _CompactRoomRow(
-                            room: subRooms[i],
-                            now: now,
-                            hasBottomBorder: i < subRooms.length - 1,
-                            onTap: () => onOpenRoom(subRooms[i]),
+                        // 2-Column Frameless Monitor Wall (max 6 items = 2×3 grid)
+                        for (var row = 0; row < visibleRooms.length; row += 2)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              bottom: row + 2 < visibleRooms.length ? 16 : 0,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: RoomMonitorTile(
+                                    room: visibleRooms[row],
+                                    now: now,
+                                    onTap: () => onOpenRoom(visibleRooms[row]),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: row + 1 < visibleRooms.length
+                                      ? RoomMonitorTile(
+                                          room: visibleRooms[row + 1],
+                                          now: now,
+                                          onTap: () =>
+                                              onOpenRoom(visibleRooms[row + 1]),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (hiddenCount > 0)
+                          InkWell(
+                            onTap: () => controller.setTab(1),
+                            child: Container(
+                              margin: const EdgeInsets.only(top: 16),
+                              padding: const EdgeInsets.only(top: 13, bottom: 4),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(color: t.line, width: 1),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '查看其余 $hiddenCount 路直播间 ›',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: t.ink2,
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ],
                   ),
                 ),
               ),
-            ),
           ),
         ],
       ),
@@ -476,185 +541,6 @@ class _QuickBareAction extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LeadRoomRow extends StatelessWidget {
-  const _LeadRoomRow({
-    required this.room,
-    required this.now,
-    required this.hasBottomBorder,
-    required this.onTap,
-  });
-
-  final RecorderItem room;
-  final DateTime now;
-  final bool hasBottomBorder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = BaoTokens.of(context);
-    final isRec = room.isRecording;
-    final isSkip = room.runStatus == RoomRunStatus.skipped;
-    final dotColor = isRec ? t.red : (isSkip ? t.amber : t.emerald);
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: hasBottomBorder
-                ? BorderSide(color: t.line, width: 1)
-                : BorderSide.none,
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      StatusDot(color: dotColor),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          room.ownerName,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: t.ink1,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        room.platformLabel,
-                        style: TextStyle(fontSize: 11.5, color: t.ink3),
-                      ),
-                    ],
-                  ),
-                  if (isRec) ...[
-                    const SizedBox(height: 9),
-                    Text(
-                      room.elapsedText(now),
-                      style: numStyle(
-                        TextStyle(
-                          fontSize: 24,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                          color: t.red,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Text(
-                    room.metaSummary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: t.ink2),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            // Pure inline flush text action (ZERO capsule outline!)
-            Text(
-              isRec ? '看直播 ›' : (isSkip ? '已跳过 ›' : '详情 ›'),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: isRec ? t.red : (isSkip ? t.amber : t.ink2),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactRoomRow extends StatelessWidget {
-  const _CompactRoomRow({
-    required this.room,
-    required this.now,
-    required this.hasBottomBorder,
-    required this.onTap,
-  });
-
-  final RecorderItem room;
-  final DateTime now;
-  final bool hasBottomBorder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = BaoTokens.of(context);
-    final isRec = room.isRecording;
-    final isSkip = room.runStatus == RoomRunStatus.skipped;
-    final dotColor = isRec ? t.red : (isSkip ? t.amber : t.emerald);
-    final rightColor = isRec ? t.red : (isSkip ? t.amber : t.ink2);
-    final rightTxt = isRec
-        ? room.elapsedText(now)
-        : (isSkip ? '已跳过 · 直播中' : room.elapsedText(now));
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: hasBottomBorder
-                ? BorderSide(color: t.line, width: 1)
-                : BorderSide.none,
-          ),
-        ),
-        child: Row(
-          children: [
-            StatusDot(color: dotColor),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      room.ownerName,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: t.ink1,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    room.platformLabel,
-                    style: TextStyle(fontSize: 11.5, color: t.ink3),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              rightTxt,
-              style: numStyle(
-                TextStyle(
-                  fontSize: 13,
-                  fontWeight: isRec ? FontWeight.w700 : FontWeight.w500,
-                  color: rightColor,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );

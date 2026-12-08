@@ -4,11 +4,13 @@ import '../models/baolive_models.dart';
 import '../services/baolive_controller.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/flush_primitives.dart';
+import '../widgets/room_media.dart';
 import 'quick_add_sheet.dart';
 
-/// 1:1 Pure-White Flush Rooms List Screen (`录制`).
-/// Flush underline filter tabs (`全部 / 录制中 / 未录制`) + clean hairline rows.
-class RoomsScreen extends StatelessWidget {
+/// 1:1 Pure-White Flush Rooms Screen (`录制`).
+/// Default: full-bleed Left-Solid -> Right-Fade horizontal strips for all rooms,
+/// with a one-tap top-right toggle to switch into the 2-column Monitor Wall.
+class RoomsScreen extends StatefulWidget {
   const RoomsScreen({
     super.key,
     required this.controller,
@@ -18,18 +20,36 @@ class RoomsScreen extends StatelessWidget {
   final BaoLiveController controller;
   final ValueChanged<RecorderItem> onOpenRoom;
 
+  @override
+  State<RoomsScreen> createState() => _RoomsScreenState();
+}
+
+class _RoomsScreenState extends State<RoomsScreen> {
   static const _filters = ['all', 'rec', 'idle'];
-  static const _labels = ['全部', '录制中', '未录制'];
+
+  bool _gridMode = false;
 
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
     final now = DateTime.now();
-    final filterIdx = _filters.indexOf(controller.roomFilter).clamp(0, 2);
+    final ctrl = widget.controller;
+    final filterIdx = _filters.indexOf(ctrl.roomFilter).clamp(0, 2);
 
-    final filtered = controller.recorders.where((r) {
-      if (controller.roomFilter == 'rec') return r.isRecording;
-      if (controller.roomFilter == 'idle') return !r.isRecording;
+    final allSorted = List<RecorderItem>.from(ctrl.recorders)
+      ..sort((a, b) => a.visualSortRank.compareTo(b.visualSortRank));
+
+    final recCount = allSorted.where((r) => r.isRecording).length;
+    final idleCount = allSorted.length - recCount;
+    final labels = [
+      '全部 ${allSorted.length}',
+      '录制中 $recCount',
+      '未录制 $idleCount',
+    ];
+
+    final filtered = allSorted.where((r) {
+      if (ctrl.roomFilter == 'rec') return r.isRecording;
+      if (ctrl.roomFilter == 'idle') return !r.isRecording;
       return true;
     }).toList();
 
@@ -53,27 +73,65 @@ class RoomsScreen extends StatelessWidget {
                       color: t.ink1,
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () async {
-                      await controller.checkClipboardForLiveUrl(
-                        forceOpenSheet: true,
-                      );
-                      if (!context.mounted) return;
-                      final url = controller.consumePendingQuickAddUrl();
-                      await openQuickAddSheet(
-                        context: context,
-                        controller: controller,
-                        initialUrl: url,
-                      );
-                    },
-                    child: Text(
-                      '+ 添加',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: t.blue,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GestureDetector(
+                        onTap: () => setState(() => _gridMode = !_gridMode),
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ViewModeGlyph(
+                                showGrid: !_gridMode,
+                                color: t.ink2,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _gridMode ? '列表' : '宫格',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: t.ink2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 14),
+                      GestureDetector(
+                        onTap: () async {
+                          await ctrl.checkClipboardForLiveUrl(
+                            forceOpenSheet: true,
+                          );
+                          if (!context.mounted) return;
+                          final url = ctrl.consumePendingQuickAddUrl();
+                          await openQuickAddSheet(
+                            context: context,
+                            controller: ctrl,
+                            initialUrl: url,
+                          );
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
+                            '+ 添加',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: t.blue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -82,9 +140,9 @@ class RoomsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: FlushUnderlineTabs(
-                labels: _labels,
+                labels: labels,
                 selectedIndex: filterIdx,
-                onSelected: (idx) => controller.setRoomFilter(_filters[idx]),
+                onSelected: (idx) => ctrl.setRoomFilter(_filters[idx]),
               ),
             ),
 
@@ -92,7 +150,7 @@ class RoomsScreen extends StatelessWidget {
               child: RefreshIndicator(
                 color: t.navActive,
                 backgroundColor: t.canvas,
-                onRefresh: () => controller.refreshAll(),
+                onRefresh: () => ctrl.refreshAll(),
                 child: filtered.isEmpty
                     ? ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -108,95 +166,62 @@ class RoomsScreen extends StatelessWidget {
                           ),
                         ],
                       )
-                    : ListView.builder(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final r = filtered[index];
-                          final isRec = r.isRecording;
-                          final isSkip = r.runStatus == RoomRunStatus.skipped;
-                          final dotColor =
-                              isRec ? t.red : (isSkip ? t.amber : t.emerald);
-                          final subActionColor =
-                              isRec ? t.red : (isSkip ? t.amber : t.emerald);
-
-                          return InkWell(
-                            onTap: () => onOpenRoom(r),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: index < filtered.length - 1
-                                      ? BorderSide(color: t.line, width: 1)
-                                      : BorderSide.none,
+                    : _gridMode
+                        ? ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                            itemCount: (filtered.length + 1) ~/ 2,
+                            itemBuilder: (context, rowIdx) {
+                              final leftIdx = rowIdx * 2;
+                              final rightIdx = leftIdx + 1;
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: rightIdx < filtered.length - 1
+                                      ? 16
+                                      : 0,
                                 ),
-                              ),
-                              child: Row(
-                                children: [
-                                  StatusDot(color: dotColor),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          r.ownerName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: t.ink1,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${r.platformLabel} · ${r.metaSummary}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: t.ink3,
-                                          ),
-                                        ),
-                                      ],
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: RoomMonitorTile(
+                                        room: filtered[leftIdx],
+                                        now: now,
+                                        onTap: () => widget
+                                            .onOpenRoom(filtered[leftIdx]),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        r.elapsedText(now),
-                                        style: numStyle(
-                                          TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: isRec ? t.red : t.ink1,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        isRec
-                                            ? '看直播 ›'
-                                            : (isSkip ? '已跳过 ›' : '监听中 ›'),
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: subActionColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: rightIdx < filtered.length
+                                          ? RoomMonitorTile(
+                                              room: filtered[rightIdx],
+                                              now: now,
+                                              onTap: () => widget.onOpenRoom(
+                                                filtered[rightIdx],
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.only(top: 4, bottom: 20),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final r = filtered[index];
+                              return RoomFadeStripRow(
+                                room: r,
+                                now: now,
+                                hasBottomBorder: index < filtered.length - 1,
+                                onTap: () => widget.onOpenRoom(r),
+                              );
+                            },
+                          ),
               ),
             ),
           ],
@@ -204,4 +229,53 @@ class RoomsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Bare thin-line glyph for switching between 2-column grid and fade-strip list.
+class _ViewModeGlyph extends StatelessWidget {
+  const _ViewModeGlyph({required this.showGrid, required this.color});
+
+  final bool showGrid;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: const Size(15, 15),
+      painter: _ViewModePainter(showGrid: showGrid, color: color),
+    );
+  }
+}
+
+class _ViewModePainter extends CustomPainter {
+  const _ViewModePainter({required this.showGrid, required this.color});
+
+  final bool showGrid;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.45
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    if (showGrid) {
+      const r = Radius.circular(1.4);
+      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 1.5, 5, 5), r), p);
+      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 1.5, 5, 5), r), p);
+      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 8.5, 5, 5), r), p);
+      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 8.5, 5, 5), r), p);
+    } else {
+      canvas.drawLine(const Offset(1.5, 3.5), const Offset(13.5, 3.5), p);
+      canvas.drawLine(const Offset(1.5, 7.5), const Offset(13.5, 7.5), p);
+      canvas.drawLine(const Offset(1.5, 11.5), const Offset(13.5, 11.5), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ViewModePainter old) =>
+      old.showGrid != showGrid || old.color != color;
 }
