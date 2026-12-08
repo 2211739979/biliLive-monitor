@@ -59,7 +59,20 @@ class BaoLiveApiClient {
     while (s.endsWith('/')) {
       s = s.substring(0, s.length - 1);
     }
+    // Bare IPv4 without a port: biliLive-tools listens on 18010 by default.
+    final m = RegExp(r'^http://(\d{1,3}(?:\.\d{1,3}){3})(/.*)?$').firstMatch(s);
+    if (m != null) {
+      s = 'http://${m.group(1)}:18010${m.group(2) ?? ''}';
+    }
     return s;
+  }
+
+  /// Grey hint shown after what the user typed (":18010" for a bare IPv4).
+  static String portHintFor(String raw) {
+    final t = raw.trim();
+    if (t.startsWith('https://')) return '';
+    final s = t.replaceFirst('http://', '');
+    return RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$').hasMatch(s) ? ':18010' : '';
   }
 
   /// Exact replica of `Login/index.vue` `commonApi.versionTest(api, key)`.

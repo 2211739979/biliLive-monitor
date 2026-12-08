@@ -1,14 +1,18 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../services/api_client.dart';
 import '../services/baolive_controller.dart';
+import '../services/lan_discovery.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
 
-/// 1:1 Finalized Pure-White Flush Login Screen (`连接服务器`).
-/// - Zero gray input boxes, zero cards, zero capsule buttons, zero decorative symbols on actions.
-/// - Compatible with any self-hosted `biliLive-tools` server (`:18010`).
+/// Pure-white flush login (`连接服务器`): servers found on the same Wi-Fi
+/// (hidden when none), address + 访问密码 with inline errors, one hairline
+/// `连接` action, and a `怎么获取 ›` sheet.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -28,92 +32,108 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _hostCtrl;
   late final TextEditingController _keyCtrl;
+  final FocusNode _hostFocus = FocusNode();
+  final FocusNode _keyFocus = FocusNode();
+
   bool _showKey = false;
-  int? _busySide; // 0 = 联通测试, 1 = 确认连接
-  String _tipText = '';
-  _TipKind _tipKind = _TipKind.idle;
+  bool _busy = false;
+  String? _hostError;
+  String? _keyError;
+  int _shakeHost = 0;
+  int _shakeKey = 0;
+
+  final List<LanServer> _lan = [];
+  StreamSubscription<LanServer>? _lanSub;
 
   @override
   void initState() {
     super.initState();
     _hostCtrl = TextEditingController(text: widget.controller.serverHost);
     _keyCtrl = TextEditingController(text: widget.controller.savedPasskey);
+    _hostFocus.addListener(() {
+      if (!_hostFocus.hasFocus && _hostCtrl.text.trim().isNotEmpty) {
+        _hostCtrl.text = BaoLiveApiClient.normalizeHost(_hostCtrl.text);
+      }
+    });
+    _lanSub = LanDiscovery.scan().listen((s) {
+      if (mounted) setState(() => _lan.add(s));
+    });
   }
 
   @override
   void dispose() {
+    _lanSub?.cancel();
     _hostCtrl.dispose();
     _keyCtrl.dispose();
+    _hostFocus.dispose();
+    _keyFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _handleTest() async {
+  bool get _canConnect =>
+      !_busy &&
+      _hostCtrl.text.trim().isNotEmpty &&
+      _keyCtrl.text.trim().isNotEmpty;
+
+  String _shortHostError(String msg) {
+    if (msg.contains('3000')) return '这是网页端口，填 18010';
+    if (msg.contains('格式')) return '地址格式不对';
+    if (msg.contains('超时') || msg.contains('无法连接')) return '连不上服务器';
+    return msg;
+  }
+
+  Future<void> _connect() async {
+    if (!_canConnect) return;
     FocusScope.of(context).unfocus();
-    setState(() => _busySide = 0);
+    _hostCtrl.text = BaoLiveApiClient.normalizeHost(_hostCtrl.text);
+    setState(() {
+      _busy = true;
+      _hostError = null;
+      _keyError = null;
+    });
     try {
-      final res = await widget.controller.testServer(
+      await widget.controller.connectAndLogin(
         host: _hostCtrl.text,
         key: _keyCtrl.text,
       );
       if (!mounted) return;
-      _hostCtrl.text = res.normalizedHost;
-      setState(() {
-        _tipKind = _TipKind.ok;
-        _tipText = '连接成功 · ${res.latencyMs}ms';
-      });
-    } on ApiAuthException catch (e) {
+      widget.onCancelSwitch?.call();
+    } on ApiAuthException {
       if (!mounted) return;
       setState(() {
-        _tipKind = _TipKind.error;
-        _tipText = e.message;
+        _keyError = '密码不对';
+        _shakeKey++;
       });
     } on ApiEndpointException catch (e) {
       if (!mounted) return;
       setState(() {
-        _tipKind = _TipKind.error;
-        _tipText = e.message;
+        _hostError = _shortHostError(e.message);
+        _shakeHost++;
       });
     } finally {
-      if (mounted) setState(() => _busySide = null);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _handleConfirm() async {
-    FocusScope.of(context).unfocus();
-    setState(() => _busySide = 1);
-    try {
-      final res = await widget.controller.connectAndLogin(
-        host: _hostCtrl.text,
-        key: _keyCtrl.text,
-      );
-      if (!mounted) return;
-      showFlushToast(context, '已连接 v${res.version}');
-      widget.onCancelSwitch?.call();
-    } on ApiAuthException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _tipKind = _TipKind.error;
-        _tipText = e.message;
-      });
-    } on ApiEndpointException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _tipKind = _TipKind.error;
-        _tipText = e.message;
-      });
-    } finally {
-      if (mounted) setState(() => _busySide = null);
-    }
+  void _pickLan(LanServer s) {
+    setState(() {
+      _hostCtrl.text = s.url;
+      _hostError = null;
+    });
+    _keyFocus.requestFocus();
+  }
+
+  void _openHelp() {
+    showFlushBottomSheet<void>(
+      context: context,
+      builder: (ctx) => const _HelpSheet(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
-    final tipColor = switch (_tipKind) {
-      _TipKind.ok => t.emerald,
-      _TipKind.error => t.red,
-      _TipKind.idle => t.ink3,
-    };
+    final picked = BaoLiveApiClient.normalizeHost(_hostCtrl.text);
 
     return Scaffold(
       backgroundColor: t.canvas,
@@ -150,11 +170,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         )
                       else
                         const SizedBox(height: 18),
-
                       const BareDuotoneIcon(BareIconKind.brandMark, size: 36),
                       const SizedBox(height: 16),
                       Text(
-                        '连接服务器',
+                        widget.isSwitching ? '切换服务器' : '连接服务器',
                         style: TextStyle(
                           fontSize: 22.5,
                           fontWeight: FontWeight.w700,
@@ -163,73 +182,115 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 32),
+                      // Servers on the same Wi-Fi: only shown when found.
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        alignment: Alignment.topLeft,
+                        child: _lan.isEmpty
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 26),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '局域网',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: t.ink3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    for (var i = 0; i < _lan.length; i++)
+                                      _LanRow(
+                                        server: _lan[i],
+                                        first: i == 0,
+                                        picked: picked == _lan[i].url,
+                                        onTap: () => _pickLan(_lan[i]),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                      ),
 
-                      FlushUnderlineField(
-                        label: '服务器地址',
-                        controller: _hostCtrl,
-                        hintText: 'http://127.0.0.1:18010',
-                        keyboardType: TextInputType.url,
-                        leading: const BareDuotoneIcon(
-                          BareIconKind.server,
-                          size: 18,
+                      SizedBox(height: _lan.isEmpty ? 32 : 14),
+
+                      _Shake(
+                        key: ValueKey('host$_shakeHost'),
+                        enabled: _shakeHost > 0,
+                        child: FlushUnderlineField(
+                          label: widget.isSwitching ? '新服务器地址' : '服务器地址',
+                          controller: _hostCtrl,
+                          focusNode: _hostFocus,
+                          hintText: '192.168.1.10',
+                          keyboardType: TextInputType.url,
+                          errorText: _hostError,
+                          ghostSuffix: BaoLiveApiClient.portHintFor(
+                            _hostCtrl.text,
+                          ),
+                          onChanged: (_) => setState(() => _hostError = null),
+                          onSubmitted: (_) => _keyFocus.requestFocus(),
+                          leading: const BareDuotoneIcon(
+                            BareIconKind.server,
+                            size: 18,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
-                      FlushUnderlineField(
-                        label: '访问密码',
-                        controller: _keyCtrl,
-                        hintText: '',
-                        obscureText: !_showKey,
-                        onSubmitted: (_) => _handleConfirm(),
-                        leading: const BareDuotoneIcon(
-                          BareIconKind.key,
-                          size: 18,
-                        ),
-                        trailing: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _showKey = !_showKey),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              _showKey
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 17,
-                              color: t.ink3,
+                      _Shake(
+                        key: ValueKey('key$_shakeKey'),
+                        enabled: _shakeKey > 0,
+                        child: FlushUnderlineField(
+                          label: '访问密码',
+                          controller: _keyCtrl,
+                          focusNode: _keyFocus,
+                          hintText: '',
+                          obscureText: !_showKey,
+                          errorText: _keyError,
+                          onChanged: (_) => setState(() => _keyError = null),
+                          onSubmitted: (_) => _connect(),
+                          leading: const BareDuotoneIcon(
+                            BareIconKind.key,
+                            size: 18,
+                          ),
+                          trailing: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() => _showKey = !_showKey),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                _showKey
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 17,
+                                color: t.ink3,
+                              ),
                             ),
                           ),
                         ),
                       ),
 
-                      const SizedBox(height: 22),
-
-                      // Pure-text 2-action hairline bar (ZERO capsule buttons, ZERO extra symbols!)
-                      FlushTwoActionRow(
-                        leftLabel: '联通测试',
-                        onLeftTap: _handleTest,
-                        rightLabel: '确认连接',
-                        onRightTap: _handleConfirm,
-                        topBorder: true,
-                        bottomBorder: true,
-                        verticalPadding: 16,
-                        busySide: _busySide,
-                      ),
-
-                      const SizedBox(height: 13),
-                      Center(
-                        child: Text(
-                          _tipText,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.45,
-                            fontWeight: _tipKind == _TipKind.idle
-                                ? FontWeight.w400
-                                : FontWeight.w600,
-                            color: tipColor,
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _openHelp,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(
+                              '怎么获取 ›',
+                              style: TextStyle(fontSize: 12.5, color: t.ink3),
+                            ),
                           ),
                         ),
+                      ),
+
+                      const SizedBox(height: 10),
+                      _ConnectAction(
+                        enabled: _canConnect,
+                        busy: _busy,
+                        onTap: _connect,
                       ),
 
                       const Spacer(),
@@ -246,7 +307,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 widget.onCancelSwitch?.call();
                               },
                               child: Text(
-                                '退出当前服务器登录',
+                                '退出登录',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -268,4 +329,237 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-enum _TipKind { idle, ok, error }
+class _LanRow extends StatelessWidget {
+  const _LanRow({
+    required this.server,
+    required this.first,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final LanServer server;
+  final bool first;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          border: Border(
+            top: first ? BorderSide(color: t.line) : BorderSide.none,
+            bottom: BorderSide(color: t.line),
+          ),
+        ),
+        child: Row(
+          children: [
+            StatusDot(color: t.emerald),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                server.host,
+                style: numStyle(
+                  TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: picked ? t.navActive : t.ink1,
+                  ),
+                ),
+              ),
+            ),
+            if (server.version != null) ...[
+              Text(
+                server.version!.startsWith('v')
+                    ? server.version!
+                    : 'v${server.version}',
+                style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Text('›', style: TextStyle(fontSize: 14, color: t.ink3)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectAction extends StatelessWidget {
+  const _ConnectAction({
+    required this.enabled,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final bool enabled;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      child: Container(
+        height: 54,
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: t.line),
+            bottom: BorderSide(color: t.line),
+          ),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Text(
+              busy ? '连接中…' : '连接',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: enabled || busy
+                    ? t.navActive
+                    : t.ink3.withValues(alpha: 0.6),
+              ),
+            ),
+            if (busy)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LinearProgressIndicator(
+                  minHeight: 1.5,
+                  color: t.navActive,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Plays one short horizontal shake when (re)built with [enabled].
+class _Shake extends StatelessWidget {
+  const _Shake({super.key, required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 360),
+      builder: (context, v, child) => Transform.translate(
+        offset: Offset(math.sin(v * math.pi * 4) * 5 * (1 - v), 0),
+        child: child,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _HelpSheet extends StatelessWidget {
+  const _HelpSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    final keyStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: t.ink1,
+    );
+    final valStyle = TextStyle(fontSize: 13, height: 1.7, color: t.ink2);
+    final codeStyle = TextStyle(
+      fontSize: 12.5,
+      fontFamily: 'monospace',
+      color: t.ink1,
+    );
+
+    Widget section(
+      BareIconKind icon,
+      String title,
+      List<InlineSpan> body, {
+      bool border = true,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: border
+              ? Border(bottom: BorderSide(color: t.line))
+              : const Border(),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                BareDuotoneIcon(icon, size: 16),
+                const SizedBox(width: 8),
+                Text(title, style: keyStyle),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text.rich(TextSpan(style: valStyle, children: body)),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '怎么获取',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: t.ink1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          section(BareIconKind.server, '服务器地址', [
+            const TextSpan(text: '运行 biliLive-tools 的电脑或服务器的 IP，端口默认 '),
+            TextSpan(text: '18010', style: codeStyle),
+            const TextSpan(text: '\n例如 '),
+            TextSpan(text: '192.168.1.10:18010', style: codeStyle),
+          ]),
+          section(BareIconKind.key, '访问密码', [
+            const TextSpan(text: '就是打开 biliLive-tools 网页版时要输的那个\nDocker 部署：'),
+            TextSpan(text: 'BILILIVE_TOOLS_PASSKEY', style: codeStyle),
+            const TextSpan(text: ' 的值'),
+          ], border: false),
+          InkWell(
+            onTap: () => Navigator.of(context).pop(),
+            child: Container(
+              height: 50,
+              margin: const EdgeInsets.only(top: 6),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: t.line)),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '知道了',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: t.navActive,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

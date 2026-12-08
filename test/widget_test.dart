@@ -145,6 +145,17 @@ void main() {
       BaoLiveApiClient.normalizeHost('https://live.example.com/'),
       'https://live.example.com',
     );
+    expect(
+      BaoLiveApiClient.normalizeHost('192.168.0.106'),
+      'http://192.168.0.106:18010',
+    );
+    expect(
+      BaoLiveApiClient.normalizeHost('http://live.example.com'),
+      'http://live.example.com',
+    );
+    expect(BaoLiveApiClient.portHintFor('192.168.0.106'), ':18010');
+    expect(BaoLiveApiClient.portHintFor('192.168.0.106:8080'), '');
+    expect(BaoLiveApiClient.portHintFor('live.example.com'), '');
   });
 
   test('kLiveUrlRegex extracts live URL from platform share text', () {
@@ -232,8 +243,13 @@ void main() {
     expect(find.text('连接服务器'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);
     expect(find.text('访问密码'), findsOneWidget);
-    expect(find.text('联通测试'), findsOneWidget);
-    expect(find.text('确认连接'), findsOneWidget);
+    expect(find.text('连接'), findsOneWidget);
+    expect(find.text('怎么获取 ›'), findsOneWidget);
+    await tester.tap(find.text('怎么获取 ›'));
+    await tester.pumpAndSettle();
+    expect(find.text('知道了'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
 
     // Enforce strict cardless & zero-capsule design contract
     expect(find.byType(Card), findsNothing);

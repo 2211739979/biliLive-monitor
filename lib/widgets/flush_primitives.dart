@@ -381,6 +381,10 @@ class FlushUnderlineField extends StatefulWidget {
     this.obscureText = false,
     this.keyboardType,
     this.onSubmitted,
+    this.onChanged,
+    this.focusNode,
+    this.errorText,
+    this.ghostSuffix,
   });
 
   final String label;
@@ -391,40 +395,56 @@ class FlushUnderlineField extends StatefulWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+  final FocusNode? focusNode;
+
+  /// Short inline error under the line (turns label and line red).
+  final String? errorText;
+
+  /// Grey text drawn right after what was typed (e.g. ":18010").
+  final String? ghostSuffix;
 
   @override
   State<FlushUnderlineField> createState() => _FlushUnderlineFieldState();
 }
 
 class _FlushUnderlineFieldState extends State<FlushUnderlineField> {
-  final FocusNode _focus = FocusNode();
+  FocusNode? _ownFocus;
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
   bool _hasFocus = false;
+
+  void _onFocus() {
+    if (mounted) setState(() => _hasFocus = _focus.hasFocus);
+  }
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() {
-      if (mounted) setState(() => _hasFocus = _focus.hasFocus);
-    });
+    _focus.addListener(_onFocus);
   }
 
   @override
   void dispose() {
-    _focus.dispose();
+    _focus.removeListener(_onFocus);
+    _ownFocus?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
-    return AnimatedContainer(
+    final hasError = widget.errorText != null;
+    final inputStyle = numStyle(
+      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: t.ink1),
+    );
+    final field = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       padding: const EdgeInsets.only(top: 14, bottom: 11),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: _hasFocus ? t.navActive : t.lineStrong,
-            width: 1,
+            color: hasError ? t.red : (_hasFocus ? t.navActive : t.lineStrong),
+            width: hasError || _hasFocus ? 1.5 : 1,
           ),
         ),
       ),
@@ -436,7 +456,7 @@ class _FlushUnderlineFieldState extends State<FlushUnderlineField> {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
-              color: t.ink3,
+              color: hasError ? t.red : t.ink3,
             ),
           ),
           const SizedBox(height: 8),
@@ -447,30 +467,57 @@ class _FlushUnderlineFieldState extends State<FlushUnderlineField> {
                 const SizedBox(width: 10),
               ],
               Expanded(
-                child: TextField(
-                  controller: widget.controller,
-                  focusNode: _focus,
-                  obscureText: widget.obscureText,
-                  keyboardType: widget.keyboardType,
-                  onSubmitted: widget.onSubmitted,
-                  style: numStyle(
-                    TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: t.ink1,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    if ((widget.ghostSuffix ?? '').isNotEmpty)
+                      IgnorePointer(
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: widget.controller,
+                          builder: (context, v, _) => Text.rich(
+                            TextSpan(
+                              style: inputStyle,
+                              children: [
+                                TextSpan(
+                                  text: v.text,
+                                  style: const TextStyle(
+                                    color: Colors.transparent,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: widget.ghostSuffix,
+                                  style: TextStyle(
+                                    color: t.ink3.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                          ),
+                        ),
+                      ),
+                    TextField(
+                      controller: widget.controller,
+                      focusNode: _focus,
+                      obscureText: widget.obscureText,
+                      keyboardType: widget.keyboardType,
+                      onSubmitted: widget.onSubmitted,
+                      onChanged: widget.onChanged,
+                      style: inputStyle,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        hintText: widget.hintText,
+                        hintStyle: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w400,
+                          color: t.ink3,
+                        ),
+                      ),
                     ),
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    hintText: widget.hintText,
-                    hintStyle: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w400,
-                      color: t.ink3,
-                    ),
-                  ),
+                  ],
                 ),
               ),
               if (widget.trailing != null) ...[
@@ -481,6 +528,30 @@ class _FlushUnderlineFieldState extends State<FlushUnderlineField> {
           ),
         ],
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        field,
+        AnimatedSize(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.topLeft,
+          child: hasError
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    widget.errorText!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: t.red,
+                    ),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }
