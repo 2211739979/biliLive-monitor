@@ -4,6 +4,7 @@ import 'models/baolive_models.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/mine_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/queue_screen.dart';
 import 'screens/room_detail_screen.dart';
 import 'screens/rooms_screen.dart';
@@ -138,6 +139,10 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
         backgroundColor: t.canvas,
         body: const SizedBox.expand(),
       );
+    }
+
+    if (!c.onboardingSeen) {
+      return OnboardingScreen(onDone: c.markOnboardingSeen);
     }
 
     if (!c.isAuthenticated || _switchingServer) {

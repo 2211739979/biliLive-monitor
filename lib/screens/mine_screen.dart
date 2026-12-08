@@ -8,6 +8,7 @@ import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
 import 'bili_auth_sheet.dart';
+import 'onboarding_screen.dart';
 import 'update_sheet.dart';
 
 /// 1:1 Pure-White Flush Mine / Settings Screen (`④ 我的`).
@@ -352,6 +353,22 @@ class MineScreen extends StatelessWidget {
 
                     // Section 3: About & Version
                     const _FlushSectionTitle('关于与版本'),
+
+                    _MineFlushRow(
+                      icon: BareIconKind.tutorial,
+                      title: '使用教程',
+                      trailing: Text(
+                        '›',
+                        style: TextStyle(fontSize: 13, color: t.ink3),
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (ctx) => OnboardingScreen(
+                            onDone: () => Navigator.of(ctx).pop(),
+                          ),
+                        ),
+                      ),
+                    ),
 
                     _MineFlushRow(
                       icon: BareIconKind.info,

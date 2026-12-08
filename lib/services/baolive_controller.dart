@@ -53,6 +53,7 @@ class BaoLiveController extends ChangeNotifier {
   static const _kDiskSwKey = 'baolive.sw_disk';
   static const _kRoomsGridKey = 'baolive.rooms_grid';
   static const _kHapticsKey = 'baolive.haptics';
+  static const _kOnboardKey = 'baolive.onboarding_seen';
   static const _kLastClipKey = 'baolive.last_clip_url';
 
   bool _booting = true;
@@ -73,6 +74,7 @@ class BaoLiveController extends ChangeNotifier {
   bool _diskNotifyEnabled = true;
   bool _roomsGridMode = false;
   bool _hapticsEnabled = true;
+  bool _onboardingSeen = true;
 
   int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:我的
   String _roomFilter = 'all'; // 'all' | 'rec' | 'idle'
@@ -115,6 +117,14 @@ class BaoLiveController extends ChangeNotifier {
   bool get diskNotifyEnabled => _diskNotifyEnabled;
   bool get roomsGridMode => _roomsGridMode;
   bool get hapticsEnabled => _hapticsEnabled;
+  bool get onboardingSeen => _onboardingSeen;
+
+  void markOnboardingSeen() {
+    if (_onboardingSeen) return;
+    _onboardingSeen = true;
+    _prefs?.setBool(_kOnboardKey, true);
+    notifyListeners();
+  }
 
   int get currentTab => _currentTab;
   String get roomFilter => _roomFilter;
@@ -195,6 +205,7 @@ class BaoLiveController extends ChangeNotifier {
     _diskNotifyEnabled = _prefs?.getBool(_kDiskSwKey) ?? true;
     _roomsGridMode = _prefs?.getBool(_kRoomsGridKey) ?? false;
     _hapticsEnabled = _prefs?.getBool(_kHapticsKey) ?? true;
+    _onboardingSeen = _prefs?.getBool(_kOnboardKey) ?? false;
 
     final savedHost = _prefs?.getString(_kHostKey) ?? '';
     String savedKey = '';

@@ -110,7 +110,7 @@ void main() {
     expect(UpdateService.compareVersions('1.0.1', '1.0.2'), lessThan(0));
   });
 
-  testWidgets('First launch renders pure-white cardless LoginScreen', (tester) async {
+  testWidgets('First launch shows tutorial, then skip leads to LoginScreen', (tester) async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final controller = BaoLiveController();
@@ -118,6 +118,12 @@ void main() {
 
     await tester.pumpWidget(BaoLiveApp(controller: controller));
     await tester.pump();
+
+    expect(find.text('连接你的服务器'), findsOneWidget);
+    expect(find.text('跳过'), findsOneWidget);
+    await tester.tap(find.text('跳过'));
+    await tester.pump();
+    expect(controller.onboardingSeen, isTrue);
 
     expect(find.text('连接服务器'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);

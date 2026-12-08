@@ -22,6 +22,7 @@ enum BareIconKind {
   haptic,
   info,
   versionTag,
+  tutorial,
   brandMark,
   palette,
   tabHome,
@@ -446,6 +447,16 @@ class _BareIconPainter extends CustomPainter {
           ..close();
         canvas.drawPath(tp, strokeMain);
         canvas.drawCircle(const Offset(9.0, 12.0), 1.4, fill(tokens.blue));
+        break;
+
+      case BareIconKind.tutorial:
+        canvas.drawCircle(const Offset(12, 12), 8.2, strokeMain);
+        final tri = Path()
+          ..moveTo(10.2, 8.6)
+          ..lineTo(15.6, 12)
+          ..lineTo(10.2, 15.4)
+          ..close();
+        canvas.drawPath(tri, fill(tokens.blue));
         break;
 
       case BareIconKind.tabMine:

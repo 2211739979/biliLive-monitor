@@ -6,7 +6,7 @@ import '../models/baolive_models.dart';
 import 'native_bridge.dart';
 
 /// Current compiled app version (kept in sync with `pubspec.yaml`).
-const String kAppVersion = '1.0.6';
+const String kAppVersion = '1.0.3';
 const String kAppBuildNumber = '7';
 
 /// Public GitHub repository slug hosting Releases for in-app updates.
