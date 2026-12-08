@@ -148,15 +148,15 @@ void main() {
       'https://live.example.com',
     );
     expect(
-      BaoLiveApiClient.normalizeHost('192.168.0.106'),
-      'http://192.168.0.106:18010',
+      BaoLiveApiClient.normalizeHost('192.168.1.10'),
+      'http://192.168.1.10:18010',
     );
     expect(
       BaoLiveApiClient.normalizeHost('http://live.example.com'),
       'http://live.example.com',
     );
-    expect(BaoLiveApiClient.portHintFor('192.168.0.106'), ':18010');
-    expect(BaoLiveApiClient.portHintFor('192.168.0.106:8080'), '');
+    expect(BaoLiveApiClient.portHintFor('192.168.1.10'), ':18010');
+    expect(BaoLiveApiClient.portHintFor('192.168.1.10:8080'), '');
     expect(BaoLiveApiClient.portHintFor('live.example.com'), '');
   });
 

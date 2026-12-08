@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icons/icon_variant_a_1024.png" width="88" height="88" alt="biliLive-monitor icon" />
+<img src="assets/icon.png" width="88" height="88" alt="biliLive-monitor icon" />
 
 # biliLive-monitor
 
@@ -84,12 +84,6 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build apk --release --target-platform android-arm64 --split-per-abi
-```
-
-Windows 环境（路径含中文时自动使用盘符目录映射）也可直接运行：
-
-```powershell
-.\build-apk.ps1
 ```
 
 ---

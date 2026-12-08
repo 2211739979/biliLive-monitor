@@ -6,7 +6,7 @@ import 'dart:io';
 class LanServer {
   const LanServer({required this.host, this.version});
 
-  /// `192.168.0.106:18010`
+  /// `192.168.1.10:18010`
   final String host;
   final String? version;
 
