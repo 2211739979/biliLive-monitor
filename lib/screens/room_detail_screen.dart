@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
@@ -47,6 +48,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   bool _audioOnly = false;
   bool _danmuOverlay = true;
   bool _scOnly = false;
+  bool _isFullscreen = false;
+  bool _showHud = true;
+  Timer? _hudTimer;
+  Size? _lastPipSize;
   int _subTab = 0; // 0: 实时弹幕, 1: 往期录播
   RecordHistoryEntry? _activeVod;
   int _speedIdx = 0;
@@ -73,17 +78,116 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     } else {
       _connectLiveStream();
     }
+    NativeBridge.instance.pipMode.addListener(_onPipChanged);
     _subscribeDanmaku();
     _loadHistoryAndDiagnosis();
   }
 
   @override
   void dispose() {
+    _hudTimer?.cancel();
+    NativeBridge.instance.pipMode.removeListener(_onPipChanged);
     NativeBridge.instance.setAutoPiP(false);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(const []);
     _danmaSse?.dispose();
     _videoCtrl?.dispose();
     _eqAnim.dispose();
     super.dispose();
+  }
+
+  void _onPipChanged() {
+    if (!mounted) return;
+    if (!NativeBridge.instance.pipMode.value && _isFullscreen) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+    setState(() {});
+  }
+
+  void _armHudAutoHide() {
+    _hudTimer?.cancel();
+    final vc = _videoCtrl;
+    final playing =
+        vc != null &&
+        vc.value.isInitialized &&
+        vc.value.isPlaying &&
+        _streamError == null &&
+        !_loadingStream;
+    if (!playing) return;
+    _hudTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (mounted && _showHud) setState(() => _showHud = false);
+    });
+  }
+
+  void _toggleHud() {
+    setState(() => _showHud = !_showHud);
+    if (_showHud) {
+      _armHudAutoHide();
+    } else {
+      _hudTimer?.cancel();
+    }
+  }
+
+  void _keepHudVisible() {
+    if (!_showHud) setState(() => _showHud = true);
+    _armHudAutoHide();
+  }
+
+  Future<void> _togglePlayPause() async {
+    final vc = _videoCtrl;
+    if (vc == null || !vc.value.isInitialized) return;
+    if (vc.value.isPlaying) {
+      await vc.pause();
+      _hudTimer?.cancel();
+      if (mounted) setState(() => _showHud = true);
+    } else {
+      await vc.play();
+      if (mounted) _keepHudVisible();
+    }
+  }
+
+  Future<void> _enterFullscreen() async {
+    final vc = _videoCtrl;
+    final isPortraitVideo =
+        vc != null &&
+        vc.value.isInitialized &&
+        vc.value.aspectRatio > 0 &&
+        vc.value.aspectRatio < 0.95;
+    setState(() {
+      _isFullscreen = true;
+      _showHud = true;
+    });
+    _armHudAutoHide();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setPreferredOrientations(
+      isPortraitVideo
+          ? const [DeviceOrientation.portraitUp]
+          : const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ],
+    );
+  }
+
+  Future<void> _exitFullscreen() async {
+    if (!_isFullscreen) return;
+    setState(() {
+      _isFullscreen = false;
+      _showHud = true;
+    });
+    _armHudAutoHide();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]);
+  }
+
+  Future<void> _enterPip() async {
+    final sz = _videoCtrl?.value.size;
+    final ok = await NativeBridge.instance.enterPiP(videoSize: sz);
+    if (!ok && mounted) {
+      showFlushToast(context, '仅安卓支持小窗');
+    }
   }
 
   void _subscribeDanmaku() {
@@ -192,32 +296,55 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
     );
     _videoCtrl = ctrl;
+    _lastPipSize = null;
     await ctrl.initialize();
     await ctrl.play();
-    ctrl.addListener(() {
-      if (mounted) setState(() {});
-    });
-    if (!_audioOnly) {
+    void syncPipSize() {
+      final sz = ctrl.value.size;
+      if (sz.width > 0 && sz.height > 0 && sz != _lastPipSize) {
+        _lastPipSize = sz;
+        if (!_audioOnly) {
+          unawaited(NativeBridge.instance.setAutoPiP(true, videoSize: sz));
+        }
+      }
+    }
+
+    syncPipSize();
+    if (!_audioOnly && _lastPipSize == null) {
       unawaited(NativeBridge.instance.setAutoPiP(true));
     }
-    if (mounted) setState(() {});
+    ctrl.addListener(() {
+      syncPipSize();
+      if (mounted) setState(() {});
+    });
+    if (mounted) {
+      setState(() => _showHud = true);
+      _armHudAutoHide();
+    }
   }
 
   void _stopVod() {
+    if (_isFullscreen) unawaited(_exitFullscreen());
     setState(() => _activeVod = null);
     if (_room.runStatus != RoomRunStatus.idle) {
       _connectLiveStream();
     } else {
       final old = _videoCtrl;
       _videoCtrl = null;
+      _lastPipSize = null;
       old?.dispose();
       NativeBridge.instance.setAutoPiP(false);
     }
   }
 
   void _toggleAudioOnly() {
-    setState(() => _audioOnly = !_audioOnly);
-    NativeBridge.instance.setAutoPiP(!_audioOnly && _videoCtrl != null);
+    final next = !_audioOnly;
+    if (next && _isFullscreen) unawaited(_exitFullscreen());
+    setState(() => _audioOnly = next);
+    NativeBridge.instance.setAutoPiP(
+      !_audioOnly && _videoCtrl != null,
+      videoSize: _videoCtrl?.value.size,
+    );
     showFlushToast(context, _audioOnly ? '已切换为纯音频' : '已恢复直播视频画面');
   }
 
@@ -292,11 +419,29 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge([
+        widget.controller,
+        NativeBridge.instance.pipMode,
+      ]),
       builder: (context, _) {
         final t = BaoTokens.of(context);
         final room = _room;
         final now = DateTime.now();
+
+        if (NativeBridge.instance.pipMode.value) {
+          return _buildPipScaffold(_videoCtrl);
+        }
+
+        if (_isFullscreen) {
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _exitFullscreen();
+            },
+            child: _buildFullscreenScaffold(t, room, now),
+          );
+        }
+
         final isRec = room.isRecording;
         final isSkip = room.runStatus == RoomRunStatus.skipped;
         final isIdle = room.runStatus == RoomRunStatus.idle;
@@ -542,6 +687,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     // 3. Active Video Viewport (Live Stream or Server VOD)
     final vc = _videoCtrl;
     final initialized = vc != null && vc.value.isInitialized;
+    final playing = initialized && vc.value.isPlaying;
+    final hudVisible =
+        _showHud || !initialized || _streamError != null || !playing;
     final leadDm = _danmus.isNotEmpty ? _danmus.first : null;
 
     return AspectRatio(
@@ -553,170 +701,208 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (initialized)
-                Center(
-                  child: AspectRatio(
-                    aspectRatio: vc.value.aspectRatio > 0
-                        ? vc.value.aspectRatio
-                        : 16 / 9,
-                    child: VideoPlayer(vc),
-                  ),
-                ),
-
-              // Subtle HUD gradient Scrim
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x66000000),
-                      Color(0x11000000),
-                      Color(0x77000000),
-                    ],
-                  ),
-                ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleHud,
+                onDoubleTap: _togglePlayPause,
+                child: initialized
+                    ? Center(
+                        child: AspectRatio(
+                          aspectRatio: vc.value.aspectRatio > 0
+                              ? vc.value.aspectRatio
+                              : 16 / 9,
+                          child: VideoPlayer(vc),
+                        ),
+                      )
+                    : const SizedBox.expand(),
               ),
 
-              // Center status when stream is loading or no video frames yet
-              if (!initialized)
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_loadingStream)
-                        const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _activeVod != null
-                            ? _activeVod!.formattedDateTitle
-                            : (room.roomTitle.isNotEmpty
-                                  ? room.roomTitle
-                                  : '${room.ownerName} 直播间'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (_streamError != null) ...[
-                        const SizedBox(height: 4),
-                        GestureDetector(
-                          onTap: _activeVod != null
-                              ? () => _playVod(_activeVod!)
-                              : _connectLiveStream,
-                          child: Text(
-                            '$_streamError · 点击重试',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-              // Floating Danmaku Hint Overlay
+              // Floating Danmaku Hint Overlay (always visible when enabled)
               if (_danmuOverlay && leadDm != null && _activeVod == null)
                 Positioned(
                   left: 16,
                   right: 16,
-                  top: 44,
-                  child: Text(
-                    leadDm.text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Color(0xCCFFFFFF),
-                      fontSize: 12,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                  top: hudVisible ? 44 : 12,
+                  child: IgnorePointer(
+                    child: Text(
+                      leadDm.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xCCFFFFFF),
+                        fontSize: 12,
+                        shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                      ),
                     ),
                   ),
                 ),
 
-              // Top Player HUD Bar
-              Positioned(
-                top: 10,
-                left: 12,
-                right: 12,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (_activeVod != null)
-                      _OsdTag(label: '回放 · ${_activeVod!.formattedDateTitle}')
-                    else
-                      _OsdTag(
-                        leadingDot: isRec
-                            ? const Color(0xFFFF5A5F)
-                            : const Color(0xFFF59E0B),
-                        label: isRec ? room.elapsedText(now) : '直播中 · 未录',
-                      ),
-                    if (_activeVod != null)
-                      _OsdTag(
-                        label: room.runStatus != RoomRunStatus.idle
-                            ? '返回直播'
-                            : '关闭回放',
-                        onTap: _stopVod,
-                      )
-                    else
-                      _OsdTag(label: '省流听播', onTap: _toggleAudioOnly),
-                  ],
-                ),
-              ),
-
-              // Bottom Player HUD Bar
-              Positioned(
-                bottom: 10,
-                left: 12,
-                right: 12,
-                child: _activeVod != null
-                    ? _buildVodSeekBar(vc)
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            room.platformLabel,
-                            style: const TextStyle(
-                              color: Color(0xB8FFFFFF),
-                              fontSize: 11,
+              // Center status when stream is loading or no video frames yet
+              if (!initialized)
+                IgnorePointer(
+                  ignoring: _streamError == null,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_loadingStream)
+                          const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white70,
                             ),
                           ),
-                          Row(
-                            children: [
-                              _OsdTag(
-                                label: '弹幕',
-                                activeColor: _danmuOverlay ? t.blue : null,
-                                onTap: () => setState(
-                                  () => _danmuOverlay = !_danmuOverlay,
-                                ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _activeVod != null
+                              ? _activeVod!.formattedDateTitle
+                              : (room.roomTitle.isNotEmpty
+                                    ? room.roomTitle
+                                    : '${room.ownerName} 直播间'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (_streamError != null) ...[
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: _activeVod != null
+                                ? () => _playVod(_activeVod!)
+                                : _connectLiveStream,
+                            child: Text(
+                              '$_streamError · 点击重试',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11.5,
                               ),
-                              const SizedBox(width: 6),
-                              _OsdTag(
-                                label: '小窗',
-                                onTap: () async {
-                                  final ok = await NativeBridge.instance
-                                      .enterPiP();
-                                  if (!ok && mounted) {
-                                    showFlushToast(context, '仅安卓支持小窗');
-                                  }
-                                },
-                              ),
-                            ],
+                            ),
                           ),
                         ],
-                      ),
+                      ],
+                    ),
+                  ),
+                ),
+
+              // Fading HUD (scrim + top bar + bottom bar)
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !hudVisible,
+                  child: AnimatedOpacity(
+                    opacity: hudVisible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0x66000000),
+                                  Color(0x00000000),
+                                  Color(0x00000000),
+                                  Color(0x80000000),
+                                ],
+                                stops: [0.0, 0.3, 0.68, 1.0],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Top Player HUD Bar
+                        Positioned(
+                          top: 10,
+                          left: 12,
+                          right: 12,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              if (_activeVod != null)
+                                _OsdTag(
+                                  label:
+                                      '回放 · ${_activeVod!.formattedDateTitle}',
+                                )
+                              else
+                                _OsdTag(
+                                  leadingDot: isRec
+                                      ? const Color(0xFFFF5A5F)
+                                      : const Color(0xFFF59E0B),
+                                  label: isRec
+                                      ? room.elapsedText(now)
+                                      : '直播中 · 未录',
+                                ),
+                              if (_activeVod != null)
+                                _OsdTag(
+                                  label: room.runStatus != RoomRunStatus.idle
+                                      ? '返回直播'
+                                      : '关闭回放',
+                                  onTap: _stopVod,
+                                )
+                              else
+                                _OsdTag(label: '省流听播', onTap: _toggleAudioOnly),
+                            ],
+                          ),
+                        ),
+                        // Bottom Player HUD Bar
+                        Positioned(
+                          bottom: 10,
+                          left: 12,
+                          right: 10,
+                          child: _activeVod != null
+                              ? _buildVodSeekBar(vc, isFullscreen: false)
+                              : Row(
+                                  children: [
+                                    if (initialized) ...[
+                                      _OsdIconBtn(
+                                        icon: playing
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        onTap: _togglePlayPause,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Text(
+                                      room.platformLabel,
+                                      style: const TextStyle(
+                                        color: Color(0xB8FFFFFF),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    _OsdTag(
+                                      label: '弹幕',
+                                      activeColor: _danmuOverlay
+                                          ? t.blue
+                                          : null,
+                                      onTap: () {
+                                        setState(
+                                          () => _danmuOverlay = !_danmuOverlay,
+                                        );
+                                        _keepHudVisible();
+                                      },
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _OsdTag(label: '小窗', onTap: _enterPip),
+                                    const SizedBox(width: 6),
+                                    _OsdIconBtn(
+                                      icon: Icons.fullscreen_rounded,
+                                      onTap: _enterFullscreen,
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -725,51 +911,404 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     );
   }
 
-  Widget _buildVodSeekBar(VideoPlayerController? vc) {
+  /// Pure full-bleed video surface for Android Picture-in-Picture mode.
+  Widget _buildPipScaffold(VideoPlayerController? vc) {
+    final initialized = vc != null && vc.value.isInitialized;
+    final ar = (initialized && vc.value.aspectRatio > 0)
+        ? vc.value.aspectRatio
+        : 16 / 9;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: initialized
+          ? Center(
+              child: AspectRatio(aspectRatio: ar, child: VideoPlayer(vc)),
+            )
+          : const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// Immersive fullscreen live / VOD player (landscape for horizontal streams,
+  /// portrait edge-to-edge for vertical streams).
+  Widget _buildFullscreenScaffold(
+    BaoTokens t,
+    RecorderItem room,
+    DateTime now,
+  ) {
+    final vc = _videoCtrl;
+    final initialized = vc != null && vc.value.isInitialized;
+    final playing = initialized && vc.value.isPlaying;
+    final isRec = room.isRecording;
+    final hudVisible =
+        _showHud || !initialized || _streamError != null || !playing;
+    final overlayDanmus = _danmus.take(3).toList();
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggleHud,
+            onDoubleTap: _togglePlayPause,
+            child: initialized
+                ? Center(
+                    child: AspectRatio(
+                      aspectRatio: vc.value.aspectRatio > 0
+                          ? vc.value.aspectRatio
+                          : 16 / 9,
+                      child: VideoPlayer(vc),
+                    ),
+                  )
+                : const SizedBox.expand(),
+          ),
+
+          // Live Danmaku Overlay in Fullscreen
+          if (_danmuOverlay && overlayDanmus.isNotEmpty && _activeVod == null)
+            Positioned(
+              left: 20,
+              right: 20,
+              top: 52,
+              child: SafeArea(
+                bottom: false,
+                child: IgnorePointer(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final dm in overlayDanmus)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            dm.text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: dm.isHighlight
+                                  ? const Color(0xFFFFD166)
+                                  : const Color(0xE6FFFFFF),
+                              fontSize: 14,
+                              fontWeight: dm.isHighlight
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              shadows: const [
+                                Shadow(color: Colors.black87, blurRadius: 5),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          if (!initialized)
+            IgnorePointer(
+              ignoring: _streamError == null,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_loadingStream)
+                      const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    if (_streamError != null) ...[
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: _activeVod != null
+                            ? () => _playVod(_activeVod!)
+                            : _connectLiveStream,
+                        child: Text(
+                          '$_streamError · 点击重试',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+          // Fullscreen HUD
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !hudVisible,
+              child: AnimatedOpacity(
+                opacity: hudVisible ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x99000000),
+                              Color(0x00000000),
+                              Color(0x00000000),
+                              Color(0xA6000000),
+                            ],
+                            stops: [0.0, 0.24, 0.72, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Top Bar
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                onPressed: _exitFullscreen,
+                                icon: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: Colors.white,
+                                  size: 28,
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      room.ownerName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (_activeVod != null ||
+                                        room.roomTitle.isNotEmpty)
+                                      Text(
+                                        _activeVod != null
+                                            ? '回放 · ${_activeVod!.formattedDateTitle}'
+                                            : room.roomTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              if (_activeVod == null) ...[
+                                _OsdTag(
+                                  leadingDot: isRec
+                                      ? const Color(0xFFFF5A5F)
+                                      : const Color(0xFFF59E0B),
+                                  label: isRec ? room.elapsedText(now) : '直播中',
+                                ),
+                                const SizedBox(width: 8),
+                                _OsdTag(label: '省流听播', onTap: _toggleAudioOnly),
+                              ] else
+                                _OsdTag(
+                                  label: room.runStatus != RoomRunStatus.idle
+                                      ? '返回直播'
+                                      : '关闭回放',
+                                  onTap: _stopVod,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Bottom Bar
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: _activeVod != null
+                              ? _buildVodSeekBar(vc, isFullscreen: true)
+                              : Row(
+                                  children: [
+                                    _OsdIconBtn(
+                                      icon: playing
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      size: 22,
+                                      onTap: _togglePlayPause,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _OsdIconBtn(
+                                      icon: Icons.refresh_rounded,
+                                      size: 18,
+                                      onTap: () {
+                                        _connectLiveStream();
+                                        _keepHudVisible();
+                                      },
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      room.platformLabel,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    _OsdTag(
+                                      label: '弹幕',
+                                      activeColor: _danmuOverlay
+                                          ? t.blue
+                                          : null,
+                                      onTap: () {
+                                        setState(
+                                          () => _danmuOverlay = !_danmuOverlay,
+                                        );
+                                        _keepHudVisible();
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _OsdTag(label: '小窗', onTap: _enterPip),
+                                    const SizedBox(width: 8),
+                                    _OsdIconBtn(
+                                      icon: Icons.fullscreen_exit_rounded,
+                                      size: 22,
+                                      onTap: _exitFullscreen,
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVodSeekBar(
+    VideoPlayerController? vc, {
+    required bool isFullscreen,
+  }) {
     final pos = vc?.value.position ?? Duration.zero;
     final dur = vc?.value.duration ?? Duration.zero;
+    final playing = vc != null && vc.value.isInitialized && vc.value.isPlaying;
     final ratio = dur.inMilliseconds > 0
         ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
 
+    void seekAt(double dx, double width) {
+      if (vc == null || dur.inMilliseconds <= 0 || width <= 0) return;
+      final f = (dx / width).clamp(0.0, 1.0);
+      vc.seekTo(Duration(milliseconds: (dur.inMilliseconds * f).round()));
+      _keepHudVisible();
+    }
+
     return Row(
       children: [
+        _OsdIconBtn(
+          icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          size: isFullscreen ? 20 : 18,
+          onTap: _togglePlayPause,
+        ),
+        const SizedBox(width: 6),
         Text(
           formatHms(pos.inSeconds),
           style: numStyle(const TextStyle(color: Colors.white70, fontSize: 11)),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: GestureDetector(
-            onTapDown: (details) {
-              if (vc == null || dur.inMilliseconds <= 0) return;
-              final box = context.findRenderObject() as RenderBox?;
-              final width = (box?.size.width ?? 240) - 140;
-              if (width <= 0) return;
-              final f = (details.localPosition.dx / width).clamp(0.0, 1.0);
-              vc.seekTo(
-                Duration(milliseconds: (dur.inMilliseconds * f).round()),
-              );
-            },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                height: 4,
-                child: LinearProgressIndicator(
-                  value: ratio,
-                  backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    Color(0xFF60A5FA),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => seekAt(d.localPosition.dx, w),
+                onHorizontalDragUpdate: (d) => seekAt(d.localPosition.dx, w),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: SizedBox(
+                      height: 4,
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        backgroundColor: Colors.white24,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF60A5FA),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
+        if (isFullscreen && dur.inSeconds > 0) ...[
+          const SizedBox(width: 8),
+          Text(
+            formatHms(dur.inSeconds),
+            style: numStyle(
+              const TextStyle(color: Colors.white54, fontSize: 11),
+            ),
+          ),
+        ],
         const SizedBox(width: 8),
         _OsdTag(
           label: '${_speeds[_speedIdx].toStringAsFixed(1)}x',
-          onTap: _cycleVodSpeed,
+          onTap: () {
+            _cycleVodSpeed();
+            _keepHudVisible();
+          },
+        ),
+        if (isFullscreen) ...[
+          const SizedBox(width: 6),
+          _OsdTag(label: '小窗', onTap: _enterPip),
+        ],
+        const SizedBox(width: 6),
+        _OsdIconBtn(
+          icon: isFullscreen
+              ? Icons.fullscreen_exit_rounded
+              : Icons.fullscreen_rounded,
+          size: isFullscreen ? 22 : 18,
+          onTap: isFullscreen ? _exitFullscreen : _enterFullscreen,
         ),
       ],
     );
@@ -947,6 +1486,32 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
           ),
         );
       },
+    );
+  }
+}
+
+class _OsdIconBtn extends StatelessWidget {
+  const _OsdIconBtn({required this.icon, required this.onTap, this.size = 18});
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: Color(0x2BFFFFFF),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, color: Colors.white, size: size),
+      ),
     );
   }
 }

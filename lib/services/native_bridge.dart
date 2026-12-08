@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Zero-dependency native bridge for Android/iOS OS integrations:
@@ -15,6 +16,9 @@ class NativeBridge {
   void Function(String route)? onNotificationRoute;
   bool _initialized = false;
 
+  /// True while the app is shown as a system picture-in-picture window.
+  final ValueNotifier<bool> pipMode = ValueNotifier<bool>(false);
+
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
@@ -25,6 +29,8 @@ class NativeBridge {
       } else if (call.method == 'onNotificationRoute' &&
           call.arguments is String) {
         onNotificationRoute?.call(call.arguments as String);
+      } else if (call.method == 'onPipChanged' && call.arguments is bool) {
+        pipMode.value = call.arguments as bool;
       }
     });
 
@@ -46,21 +52,32 @@ class NativeBridge {
     } catch (_) {}
   }
 
-  Future<bool> enterPiP() async {
+  Future<bool> enterPiP({Size? videoSize}) async {
     if (!Platform.isAndroid) return false;
     try {
-      final res = await _ch.invokeMethod<bool>('enterPiP');
+      final res = await _ch.invokeMethod<bool>(
+        'enterPiP',
+        _ratioArgs(videoSize),
+      );
       return res ?? false;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> setAutoPiP(bool enabled) async {
+  Future<void> setAutoPiP(bool enabled, {Size? videoSize}) async {
     if (!Platform.isAndroid) return;
     try {
-      await _ch.invokeMethod<bool>('setAutoPiP', {'enabled': enabled});
+      await _ch.invokeMethod<bool>('setAutoPiP', {
+        'enabled': enabled,
+        ..._ratioArgs(videoSize),
+      });
     } catch (_) {}
+  }
+
+  Map<String, int> _ratioArgs(Size? s) {
+    if (s == null || s.width <= 0 || s.height <= 0) return const {};
+    return {'w': s.width.round(), 'h': s.height.round()};
   }
 
   Future<void> showAlertNotification({

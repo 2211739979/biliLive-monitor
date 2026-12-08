@@ -1,7 +1,9 @@
 import 'package:baolive_mobile/main.dart';
 import 'package:baolive_mobile/models/baolive_models.dart';
+import 'package:baolive_mobile/screens/room_detail_screen.dart';
 import 'package:baolive_mobile/services/api_client.dart';
 import 'package:baolive_mobile/services/baolive_controller.dart';
+import 'package:baolive_mobile/services/native_bridge.dart';
 import 'package:baolive_mobile/services/update_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -255,5 +257,65 @@ void main() {
     expect(find.byType(Card), findsNothing);
     expect(find.byType(ElevatedButton), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets('RoomDetailScreen switches cleanly between PiP and fullscreen', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final controller = BaoLiveController();
+    await controller.init();
+    final room = RecorderItem(
+      id: '1',
+      providerId: 'DouYin',
+      channelId: '1',
+      ownerName: '水弟日常',
+      roomTitle: '今晚直播',
+      channelUrl: 'https://live.douyin.com/1',
+      living: true,
+      state: 'recording',
+      disableAutoCheck: false,
+      tempStopIntervalCheck: false,
+      onlyAudio: false,
+      sendToWebhook: false,
+      liveStartNotification: true,
+    );
+    controller.debugSeed(recorders: [room]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BaoTokens.ofPalette(BaoPaletteId.cloudMulti).toThemeData(),
+        home: RoomDetailScreen(controller: controller, initialRoom: room),
+      ),
+    );
+    await tester.pump();
+
+    // Portrait mode shows header, tabs, and fullscreen button.
+    expect(find.text('水弟日常'), findsOneWidget);
+    expect(find.text('实时弹幕'), findsOneWidget);
+    expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+
+    // Entering fullscreen hides page chrome & shows exit-fullscreen icon.
+    await tester.tap(find.byIcon(Icons.fullscreen_rounded));
+    await tester.pump();
+    expect(find.text('实时弹幕'), findsNothing);
+    expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+
+    // Entering PiP hides all chrome and OSD tags cleanly.
+    NativeBridge.instance.pipMode.value = true;
+    await tester.pump();
+    expect(find.text('水弟日常'), findsNothing);
+    expect(find.text('省流听播'), findsNothing);
+    expect(find.byIcon(Icons.fullscreen_exit_rounded), findsNothing);
+
+    // Exiting PiP returns to fullscreen, then exit back to portrait.
+    NativeBridge.instance.pipMode.value = false;
+    await tester.pump();
+    expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.fullscreen_exit_rounded));
+    await tester.pump();
+    expect(find.text('实时弹幕'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,26 @@ class MainActivity : FlutterActivity() {
     private var initialSharedText: String? = null
     private var initialNotifyRoute: String? = null
     private var autoPipEnabled: Boolean = false
+    private var pipRatio: Rational = Rational(16, 9)
+
+    /// PiP only accepts ratios between 1:2.39 and 2.39:1.
+    private fun ratioFrom(w: Int?, h: Int?): Rational {
+        if (w == null || h == null || w <= 0 || h <= 0) return Rational(16, 9)
+        val r = w.toDouble() / h.toDouble()
+        return when {
+            r > 2.39 -> Rational(239, 100)
+            r < 1 / 2.39 -> Rational(100, 239)
+            else -> Rational(w, h)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        methodChannel?.invokeMethod("onPipChanged", isInPictureInPictureMode)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,15 +76,18 @@ class MainActivity : FlutterActivity() {
                     result.success(v)
                 }
                 "enterPiP" -> {
+                    pipRatio = ratioFrom(call.argument<Int>("w"), call.argument<Int>("h"))
                     result.success(enterSystemPip())
                 }
                 "setAutoPiP" -> {
                     autoPipEnabled = call.argument<Boolean>("enabled") ?: false
+                    pipRatio = ratioFrom(call.argument<Int>("w"), call.argument<Int>("h"))
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setPictureInPictureParams(
                             PictureInPictureParams.Builder()
-                                .setAspectRatio(Rational(16, 9))
+                                .setAspectRatio(pipRatio)
                                 .setAutoEnterEnabled(autoPipEnabled)
+                                .setSeamlessResizeEnabled(true)
                                 .build()
                         )
                     }
@@ -130,10 +154,13 @@ class MainActivity : FlutterActivity() {
     private fun enterSystemPip(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             return try {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                enterPictureInPictureMode(params)
+                val builder = PictureInPictureParams.Builder()
+                    .setAspectRatio(pipRatio)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    builder.setAutoEnterEnabled(autoPipEnabled)
+                    builder.setSeamlessResizeEnabled(true)
+                }
+                enterPictureInPictureMode(builder.build())
             } catch (_: Throwable) {
                 false
             }
