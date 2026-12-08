@@ -139,14 +139,22 @@ class BaoLiveController extends ChangeNotifier {
   @visibleForTesting
   void debugSeed({
     required List<RecorderItem> recorders,
+    List<QueueTaskItem> tasks = const [],
+    List<PlatformUser> biliUsers = const [],
+    List<PlatformUser> douyuUsers = const [],
     DiskSpaceInfo? disk,
     int latencyMs = 38,
     bool loaded = true,
+    bool? onboardingSeen,
   }) {
     _booting = false;
     _authenticated = true;
     _loadedOnce = loaded;
+    if (onboardingSeen != null) _onboardingSeen = onboardingSeen;
     _recorders = recorders;
+    _tasks = tasks;
+    _biliUsers = biliUsers;
+    _douyuUsers = douyuUsers;
     _diskSpace = disk;
     _latencyMs = latencyMs;
     notifyListeners();

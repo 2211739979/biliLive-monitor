@@ -405,6 +405,7 @@ class _ConnectAction extends StatelessWidget {
     return InkWell(
       onTap: enabled ? onTap : null,
       child: Container(
+        width: double.infinity,
         height: 54,
         decoration: BoxDecoration(
           border: Border(
