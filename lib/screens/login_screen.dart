@@ -30,7 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _keyCtrl;
   bool _showKey = false;
   int? _busySide; // 0 = 联通测试, 1 = 确认连接
-  String _tipText = '默认端口为 18010（若未填 http:// 将自动补全）';
+  String _tipText = '';
   _TipKind _tipKind = _TipKind.idle;
 
   @override
@@ -59,7 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _hostCtrl.text = res.normalizedHost;
       setState(() {
         _tipKind = _TipKind.ok;
-        _tipText = '联通成功 · 服务端版本 v${res.version} (${res.latencyMs}ms)';
+        _tipText = '连接成功 · ${res.latencyMs}ms';
       });
     } on ApiAuthException catch (e) {
       if (!mounted) return;
@@ -162,22 +162,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: t.ink1,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '填写自建 biliLive-tools 服务器地址与密钥即可登录',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.5,
-                          color: t.ink3,
-                        ),
-                      ),
 
                       const SizedBox(height: 32),
 
                       FlushUnderlineField(
                         label: '服务器地址',
                         controller: _hostCtrl,
-                        hintText: '如 http://127.0.0.1:18010',
+                        hintText: 'http://127.0.0.1:18010',
                         keyboardType: TextInputType.url,
                         leading: const BareDuotoneIcon(
                           BareIconKind.server,
@@ -264,18 +255,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                         ),
-
-                      Center(
-                        child: Text(
-                          '服务器地址与密钥仅保存在手机本地\n登录态失效时将自动退回此页',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.6,
-                            color: t.ink3,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),

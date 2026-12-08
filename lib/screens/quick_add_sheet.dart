@@ -71,7 +71,7 @@ class _QuickAddSheetBodyState extends State<_QuickAddSheetBody> {
       if (res != null) {
         setState(() => _resolved = res);
       } else {
-        setState(() => _resolveErr = '未能识别该链接，请输入标准直播间地址');
+        setState(() => _resolveErr = '无法识别该链接');
       }
     } catch (e) {
       if (!mounted) return;
@@ -86,7 +86,7 @@ class _QuickAddSheetBodyState extends State<_QuickAddSheetBody> {
     if (target == null) {
       final url = _urlCtrl.text.trim();
       if (url.isEmpty) {
-        setState(() => _resolveErr = '请粘贴或输入直播间链接');
+        setState(() => _resolveErr = '请输入链接');
         return;
       }
       await _resolveUrl(url);
@@ -218,9 +218,9 @@ class _QuickAddSheetBodyState extends State<_QuickAddSheetBody> {
           )
         else
           FlushUnderlineField(
-            label: '直播间链接（B站 / 斗鱼 / 虎牙 / 抖音）',
+            label: '直播间链接',
             controller: _urlCtrl,
-            hintText: '粘贴分享链接或 https://live.bilibili.com/房间号',
+            hintText: '粘贴分享链接',
             keyboardType: TextInputType.url,
             onSubmitted: _resolveUrl,
             trailing: GestureDetector(
@@ -282,18 +282,14 @@ class _QuickAddSheetBodyState extends State<_QuickAddSheetBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '套用服务器默认投稿模板',
+                        '使用默认投稿模板',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                           color: t.ink1,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '沿用网页端预设分区、标题与压制参数',
-                        style: TextStyle(fontSize: 11.5, color: t.ink3),
-                      ),
+
                     ],
                   ),
                 ),

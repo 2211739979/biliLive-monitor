@@ -638,8 +638,10 @@ class RoomFadeStripRow extends StatelessWidget {
     final subText = isRec
         ? '${room.platformLabel} · ${room.metaSummary}'
         : (isPaused
-              ? '${room.platformLabel} · 已暂停自动录制'
-              : '${room.platformLabel} · ${room.roomTitle.isNotEmpty ? room.roomTitle : '等待开播'}');
+              ? room.platformLabel
+              : (room.roomTitle.isNotEmpty
+                    ? '${room.platformLabel} · ${room.roomTitle}'
+                    : room.platformLabel));
 
     return Material(
       color: t.canvas,

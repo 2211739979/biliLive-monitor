@@ -166,7 +166,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       final url = await widget.controller.api.resolveVodPlayUrl(item);
       if (!mounted) return;
       if (url == null || url.isEmpty) {
-        setState(() => _streamError = '服务器原片已清理或路径不可达');
+        setState(() => _streamError = '原片已不存在');
         return;
       }
       await _mountVideoUrl(url, isLive: false);
@@ -220,7 +220,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     NativeBridge.instance.setAutoPiP(!_audioOnly && _videoCtrl != null);
     showFlushToast(
       context,
-      _audioOnly ? '已切至纯音频省流听播（锁屏可持续播放）' : '已恢复直播视频画面',
+      _audioOnly ? '已切换为纯音频' : '已恢复直播视频画面',
     );
   }
 
@@ -448,7 +448,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
               ),
               const SizedBox(height: 6),
               Text(
-                room.disableAutoCheck ? '自动监听已关闭' : '每 60 秒自动监听开播中',
+                room.disableAutoCheck ? '已暂停监听' : '监听中',
                 style: TextStyle(fontSize: 12, color: t.ink3),
               ),
             ],
@@ -532,7 +532,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '已停用画面渲染 · 锁屏可持续后台听播',
+                      '纯音频播放中',
                       style: TextStyle(fontSize: 11.5, color: t.ink3),
                     ),
                   ],
@@ -699,7 +699,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '${room.platformLabel} · 实时代理流',
+                            room.platformLabel,
                             style: const TextStyle(
                               color: Color(0xB8FFFFFF),
                               fontSize: 11,
@@ -723,7 +723,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                                   if (!ok && mounted) {
                                     showFlushToast(
                                       context,
-                                      '请在安卓设备上播放时开启系统小窗',
+                                      '仅安卓支持小窗',
                                     );
                                   }
                                 },
@@ -828,7 +828,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       leftLabel: _room.disableAutoCheck ? '自动监听已停' : '监听正常',
       onLeftTap: () => showFlushToast(
         context,
-        _room.disableAutoCheck ? '可在右侧房间设置开启自动录制' : '服务器正在自动监听开播状态',
+        _room.disableAutoCheck ? '已暂停监听' : '监听中',
       ),
       rightLabel: '房间设置',
       rightColor: t.ink1,
@@ -845,7 +845,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     if (items.isEmpty) {
       return Center(
         child: Text(
-          isIdle ? '当前未开播，暂无实时弹幕' : '等待实时弹幕流入…',
+          isIdle ? '暂无弹幕' : '等待实时弹幕流入…',
           style: TextStyle(fontSize: 12.5, color: t.ink3),
         ),
       );
@@ -1116,13 +1116,13 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
           onTap: () => _applyPatch(autoRec: !_autoRec),
         ),
         _SettingSwitchRow(
-          title: '仅录制音频 (省空间)',
+          title: '仅录音频',
           value: _onlyAudio,
           hasBorder: true,
           onTap: () => _applyPatch(onlyAudio: !_onlyAudio),
         ),
         _SettingSwitchRow(
-          title: '本房间开播与异常提醒',
+          title: '开播提醒',
           value: _notify,
           hasBorder: false,
           onTap: () => _applyPatch(notify: !_notify),

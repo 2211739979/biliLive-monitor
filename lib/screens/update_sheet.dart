@@ -64,7 +64,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       if (!mounted) return;
       setState(() => _release = found);
     } catch (e) {
-      if (mounted) setState(() => _errorText = '检查更新失败，请稍后重试');
+      if (mounted) setState(() => _errorText = '检查更新失败');
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -110,7 +110,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       } else {
         setState(() {
           _downloading = false;
-          _errorText = '未能唤起安装器，请检查系统允许安装未知应用权限';
+          _errorText = '请允许安装未知应用';
         });
       }
     } catch (e) {
@@ -178,7 +178,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Text(
-              _errorText ?? '当前已是最新版本，无需更新。',
+              _errorText ?? '已是最新版本',
               style: TextStyle(
                 fontSize: 13,
                 color: _errorText != null ? t.red : t.ink2,
@@ -251,7 +251,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                '安装包大小 ${formatBytes(rel.apkSizeBytes!)} · 覆盖安装保留登录态',
+                formatBytes(rel.apkSizeBytes!),
                 style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
               ),
             ),

@@ -515,7 +515,7 @@ class BaoLiveController extends ChangeNotifier {
         NativeBridge.instance.showAlertNotification(
           id: 9002,
           title: '${u.platform == 'bili' ? 'B站' : '斗鱼'}账号即将过期',
-          body: '${u.name} 登录态不足 2 天，点击一键续期',
+          body: '${u.name} 登录即将过期',
           route: 'tab:3',
         );
       } else if (expiring.isEmpty) {
@@ -529,7 +529,7 @@ class BaoLiveController extends ChangeNotifier {
         NativeBridge.instance.showAlertNotification(
           id: 9001,
           title: '服务器磁盘空间不足',
-          body: '剩余 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB，建议清理已完成录像',
+          body: '剩余 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB',
           route: 'tab:3',
         );
       } else if (_diskSpace!.freeGb >= 20) {
@@ -630,20 +630,20 @@ class BaoLiveController extends ChangeNotifier {
       }
     }
     await refreshAll(silent: true);
-    return count > 0 ? '已触发 $count 项续传与重试' : '当前无异常任务需重试';
+    return count > 0 ? '已重试 $count 项' : '没有失败的任务';
   }
 
   Future<String> runSelfCheck() async {
     final abnormal = await api.testWebhook();
     await refreshAll(silent: true);
     if (abnormal.isEmpty && !hasAccountWarning && !hasQueueError) {
-      return '投稿配置与账号状态自检正常';
+      return '一切正常';
     }
     if (abnormal.isNotEmpty) {
-      return '发现 ${abnormal.length} 条未闭合录播记录，可点重试修复';
+      return '${abnormal.length} 条录播记录异常';
     }
     if (hasAccountWarning) {
-      return '检测到平台账号临近过期，请前往「我的」续期';
+      return '账号即将过期';
     }
     return '队列存在待续传任务';
   }
@@ -669,12 +669,12 @@ class BaoLiveController extends ChangeNotifier {
     }
     await refreshAll(silent: true);
     if (freed > 0) {
-      return '已清理并释放 ${formatBytes(freed)} 空间';
+      return '已释放 ${formatBytes(freed)}';
     }
     if (completedIds.isNotEmpty) {
-      return '已清理 ${completedIds.length} 条已完成任务记录';
+      return '已清理 ${completedIds.length} 条记录';
     }
-    return '暂无可清理的已完成缓存';
+    return '没有可清理的内容';
   }
 
   Future<void> clearFinishedQueueRecords() async {

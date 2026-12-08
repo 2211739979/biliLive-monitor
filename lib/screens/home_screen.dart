@@ -385,8 +385,8 @@ class HomeScreen extends StatelessWidget {
                         child: Center(
                           child: Text(
                             controller.isRefreshing
-                                ? '正在同步直播间列表…'
-                                : '暂无监控直播间，点击上方「添加」或从直播 App 分享链接即可',
+                                ? '加载中…'
+                                : '还没有直播间',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12.5, color: t.ink3),
                           ),

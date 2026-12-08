@@ -82,7 +82,7 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
           await widget.controller.refreshAll(silent: true);
           if (!mounted) return;
           Navigator.of(context).pop();
-          showFlushToast(context, 'B站账号授权已完成，Cookie 已自动刷新');
+          showFlushToast(context, '授权成功');
         } else if (res.status == 'error' &&
             (res.failReason?.isNotEmpty ?? false)) {
           setState(() => _statusHint = res.failReason);
@@ -117,8 +117,8 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
     if (mounted) {
       setState(() {
         _statusHint = launched
-            ? '已在 B站打开授权页，确认后切回本应用即可自动完成'
-            : '未检测到本机 B站客户端，已为您切换二维码模式';
+            ? '在 B站确认后返回即可'
+            : '未安装 B站，已切换为扫码';
         if (!launched) _qrMode = true;
       });
     }
@@ -189,8 +189,8 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
                     const SizedBox(height: 2),
                     Text(
                       primaryUser != null
-                          ? 'UID ${primaryUser.uid} · 自动投稿账号'
-                          : '授权后将自动用于录播投稿与高画质录制',
+                          ? 'UID ${primaryUser.uid}'
+                          : '未授权',
                       style: numStyle(
                         TextStyle(fontSize: 11.5, color: t.ink3),
                       ),
@@ -247,7 +247,7 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    _statusHint ?? '请使用另一台设备的哔哩哔哩扫码确认',
+                    _statusHint ?? '用 B站 App 扫码',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: t.ink2),
                   ),
@@ -259,25 +259,27 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
             leftLabel: '关闭',
             leftColor: t.ink2,
             onLeftTap: () => Navigator.of(context).pop(),
-            rightLabel: '切回本机一键授权',
+            rightLabel: '本机授权',
             onRightTap: () => setState(() => _qrMode = false),
             topBorder: true,
             bottomBorder: false,
             verticalPadding: 14,
           ),
         ] else ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Text(
-              _statusHint ??
-                  '免找第二台设备扫码：直接通过 bilibili:// 唤起本机 B站 App 确认授权，服务器登录态将自动续期。',
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.55,
-                color: _statusHint != null ? t.navActive : t.ink2,
+          if (_statusHint != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text(
+                _statusHint!,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: t.navActive,
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(height: 8),
           // Pure-text 2-action hairline bar (ZERO capsule buttons, ZERO decorative symbols!)
           FlushTwoActionRow(
             leftLabel: '二维码扫码',

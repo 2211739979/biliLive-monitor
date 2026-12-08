@@ -113,9 +113,9 @@ class BaoLiveApiClient {
     } on ApiEndpointException {
       rethrow;
     } on TimeoutException {
-      throw const ApiEndpointException('连接超时，请检查地址与防火墙端口');
+      throw const ApiEndpointException('连接超时');
     } catch (_) {
-      throw const ApiEndpointException('无法连接，请检查服务器地址是否有误');
+      throw const ApiEndpointException('无法连接服务器');
     }
   }
 

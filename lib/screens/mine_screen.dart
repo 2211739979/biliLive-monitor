@@ -280,7 +280,7 @@ class MineScreen extends StatelessWidget {
                                 .refreshDouyuUser(douyuUser.uid);
                             await controller.refreshAll(silent: true);
                             if (context.mounted) {
-                              showFlushToast(context, '斗鱼账号登录态已刷新');
+                              showFlushToast(context, '已刷新');
                             }
                           } catch (e) {
                             if (context.mounted) {
@@ -417,11 +417,7 @@ class MineScreen extends StatelessWidget {
                   color: t.ink1,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '纯白无框底色搭配三种通透浅色顶栏风格',
-                style: TextStyle(fontSize: 12.5, color: t.ink3),
-              ),
+
               const SizedBox(height: 12),
               for (var i = 0; i < BaoPaletteId.values.length; i++)
                 _SheetOptionRow(
@@ -461,15 +457,11 @@ class MineScreen extends StatelessWidget {
                   color: t.ink1,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '随时也可以在录制页右上角一键切换',
-                style: TextStyle(fontSize: 12.5, color: t.ink3),
-              ),
+
               const SizedBox(height: 12),
               _SheetOptionRow(
                 label: '渐隐长条',
-                subtitle: '左侧封面/头像实像，向右渐隐融白',
+
                 selected: !controller.roomsGridMode,
                 hasBorder: true,
                 onTap: () {
@@ -479,7 +471,7 @@ class MineScreen extends StatelessWidget {
               ),
               _SheetOptionRow(
                 label: '2 列宫格',
-                subtitle: '16:9 监控画面墙，未播展示居中圆头像',
+
                 selected: controller.roomsGridMode,
                 hasBorder: false,
                 onTap: () {
@@ -513,11 +505,7 @@ class MineScreen extends StatelessWidget {
                   color: t.ink1,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '仅在异常或空间告警时推送，不打扰日常使用',
-                style: TextStyle(fontSize: 12.5, color: t.ink3),
-              ),
+
               const SizedBox(height: 10),
               _MineFlushRow(
                 icon: BareIconKind.bell,
@@ -570,7 +558,7 @@ class MineScreen extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'v$kAppVersion ($kAppBuildNumber) · MIT 开源协议',
+                      'v$kAppVersion ($kAppBuildNumber)',
                       style: numStyle(
                         TextStyle(fontSize: 12, color: t.ink3),
                       ),
@@ -581,7 +569,7 @@ class MineScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '纯白极简风 biliLive-tools 移动端远程监控与管理客户端。面向自部署服务端，支持直播监看、一键授权续期与 GitHub Releases 在线更新。',
+              'biliLive-tools 手机端',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.6,
@@ -590,7 +578,7 @@ class MineScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              '致谢原服务端项目：renmu123/biliLive-tools',
+              '服务端 renmu123/biliLive-tools',
               style: TextStyle(fontSize: 12, color: t.ink3),
             ),
             const SizedBox(height: 16),
@@ -598,7 +586,7 @@ class MineScreen extends StatelessWidget {
               leftLabel: '关闭',
               leftColor: t.ink2,
               onLeftTap: () => Navigator.of(ctx).pop(),
-              rightLabel: '打开 GitHub 仓库',
+              rightLabel: 'GitHub',
               rightColor: t.blue,
               onRightTap: () async {
                 Navigator.of(ctx).pop();
@@ -643,12 +631,10 @@ class _SheetOptionRow extends StatelessWidget {
     required this.selected,
     required this.hasBorder,
     required this.onTap,
-    this.subtitle,
     this.swatchColor,
   });
 
   final String label;
-  final String? subtitle;
   final bool selected;
   final bool hasBorder;
   final Color? swatchColor;
@@ -683,36 +669,15 @@ class _SheetOptionRow extends StatelessWidget {
               const SizedBox(width: 10),
             ],
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? t.blue : t.ink1,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: TextStyle(fontSize: 11.5, color: t.ink3),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (selected)
-              Text(
-                '当前',
+              child: Text(
+                label,
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: t.blue,
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? t.blue : t.ink1,
                 ),
               ),
+            ),
           ],
         ),
       ),

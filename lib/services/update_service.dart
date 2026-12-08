@@ -212,7 +212,7 @@ class UpdateService {
       if (received < 1024 * 1024) {
         throw Exception('安装包体积异常');
       }
-      onProgress(1.0, '下载完成，正在拉起系统安装…');
+      onProgress(1.0, '下载完成');
     } catch (_) {
       await sink?.close();
       if (await file.exists()) {
