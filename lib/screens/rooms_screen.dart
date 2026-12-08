@@ -10,7 +10,7 @@ import 'quick_add_sheet.dart';
 /// 1:1 Pure-White Flush Rooms Screen (`录制`).
 /// Default: full-bleed Left-Solid -> Right-Fade horizontal strips for all rooms,
 /// with a one-tap top-right toggle to switch into the 2-column Monitor Wall.
-class RoomsScreen extends StatefulWidget {
+class RoomsScreen extends StatelessWidget {
   const RoomsScreen({
     super.key,
     required this.controller,
@@ -20,20 +20,14 @@ class RoomsScreen extends StatefulWidget {
   final BaoLiveController controller;
   final ValueChanged<RecorderItem> onOpenRoom;
 
-  @override
-  State<RoomsScreen> createState() => _RoomsScreenState();
-}
-
-class _RoomsScreenState extends State<RoomsScreen> {
   static const _filters = ['all', 'rec', 'idle'];
-
-  bool _gridMode = false;
 
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
     final now = DateTime.now();
-    final ctrl = widget.controller;
+    final ctrl = controller;
+    final gridMode = ctrl.roomsGridMode;
     final filterIdx = _filters.indexOf(ctrl.roomFilter).clamp(0, 2);
 
     final allSorted = List<RecorderItem>.from(ctrl.recorders)
@@ -77,7 +71,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       GestureDetector(
-                        onTap: () => setState(() => _gridMode = !_gridMode),
+                        onTap: () => ctrl.setRoomsGridMode(!gridMode),
                         behavior: HitTestBehavior.opaque,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -88,12 +82,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _ViewModeGlyph(
-                                showGrid: !_gridMode,
+                                showGrid: !gridMode,
                                 color: t.ink2,
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                _gridMode ? '列表' : '宫格',
+                                gridMode ? '列表' : '宫格',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w500,
@@ -166,7 +160,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                           ),
                         ],
                       )
-                    : _gridMode
+                    : gridMode
                         ? ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
@@ -187,8 +181,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                       child: RoomMonitorTile(
                                         room: filtered[leftIdx],
                                         now: now,
-                                        onTap: () => widget
-                                            .onOpenRoom(filtered[leftIdx]),
+                                        onTap: () =>
+                                            onOpenRoom(filtered[leftIdx]),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -197,7 +191,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                           ? RoomMonitorTile(
                                               room: filtered[rightIdx],
                                               now: now,
-                                              onTap: () => widget.onOpenRoom(
+                                              onTap: () => onOpenRoom(
                                                 filtered[rightIdx],
                                               ),
                                             )
@@ -218,7 +212,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                 room: r,
                                 now: now,
                                 hasBottomBorder: index < filtered.length - 1,
-                                onTap: () => widget.onOpenRoom(r),
+                                onTap: () => onOpenRoom(r),
                               );
                             },
                           ),

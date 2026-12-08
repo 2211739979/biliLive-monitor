@@ -51,6 +51,8 @@ class BaoLiveController extends ChangeNotifier {
   static const _kPaletteKey = 'baolive.palette';
   static const _kAlertSwKey = 'baolive.sw_alert';
   static const _kDiskSwKey = 'baolive.sw_disk';
+  static const _kRoomsGridKey = 'baolive.rooms_grid';
+  static const _kHapticsKey = 'baolive.haptics';
   static const _kLastClipKey = 'baolive.last_clip_url';
 
   bool _booting = true;
@@ -69,6 +71,8 @@ class BaoLiveController extends ChangeNotifier {
 
   bool _alertNotifyEnabled = true;
   bool _diskNotifyEnabled = true;
+  bool _roomsGridMode = false;
+  bool _hapticsEnabled = true;
 
   int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:我的
   String _roomFilter = 'all'; // 'all' | 'rec' | 'idle'
@@ -109,6 +113,8 @@ class BaoLiveController extends ChangeNotifier {
 
   bool get alertNotifyEnabled => _alertNotifyEnabled;
   bool get diskNotifyEnabled => _diskNotifyEnabled;
+  bool get roomsGridMode => _roomsGridMode;
+  bool get hapticsEnabled => _hapticsEnabled;
 
   int get currentTab => _currentTab;
   String get roomFilter => _roomFilter;
@@ -187,6 +193,8 @@ class BaoLiveController extends ChangeNotifier {
     _palette = BaoPaletteId.fromKey(_prefs?.getString(_kPaletteKey));
     _alertNotifyEnabled = _prefs?.getBool(_kAlertSwKey) ?? true;
     _diskNotifyEnabled = _prefs?.getBool(_kDiskSwKey) ?? true;
+    _roomsGridMode = _prefs?.getBool(_kRoomsGridKey) ?? false;
+    _hapticsEnabled = _prefs?.getBool(_kHapticsKey) ?? true;
 
     final savedHost = _prefs?.getString(_kHostKey) ?? '';
     String savedKey = '';
@@ -242,15 +250,43 @@ class BaoLiveController extends ChangeNotifier {
     }
   }
 
+  void triggerHaptic() {
+    if (_hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
+  }
+
   void cyclePalette() {
-    _palette = _palette.next();
+    setPalette(_palette.next());
+  }
+
+  void setPalette(BaoPaletteId next) {
+    if (_palette == next) return;
+    _palette = next;
     _prefs?.setString(_kPaletteKey, _palette.key);
+    triggerHaptic();
+    notifyListeners();
+  }
+
+  void setRoomsGridMode(bool grid) {
+    if (_roomsGridMode == grid) return;
+    _roomsGridMode = grid;
+    _prefs?.setBool(_kRoomsGridKey, grid);
+    triggerHaptic();
+    notifyListeners();
+  }
+
+  void setHapticsEnabled(bool enabled) {
+    _hapticsEnabled = enabled;
+    _prefs?.setBool(_kHapticsKey, enabled);
+    if (enabled) HapticFeedback.selectionClick();
     notifyListeners();
   }
 
   void setTab(int idx) {
     if (_currentTab == idx) return;
     _currentTab = idx;
+    triggerHaptic();
     notifyListeners();
   }
 

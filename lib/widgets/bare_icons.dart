@@ -18,6 +18,10 @@ enum BareIconKind {
   server,
   key,
   update,
+  layoutView,
+  haptic,
+  info,
+  versionTag,
   brandMark,
   palette,
   tabHome,
@@ -376,6 +380,72 @@ class _BareIconPainter extends CustomPainter {
           canvas.drawLine(const Offset(4, 12), const Offset(20, 12), st);
           canvas.drawLine(const Offset(4, 17.5), const Offset(14.5, 17.5), st);
         }
+        break;
+
+      case BareIconKind.layoutView:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(4, 4, 6.8, 6.8),
+            const Radius.circular(1.8),
+          ),
+          strokeMain,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(13.2, 4, 6.8, 6.8),
+            const Radius.circular(1.8),
+          ),
+          accentStroke(tokens.blue, 1.7),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(4, 13.2, 6.8, 6.8),
+            const Radius.circular(1.8),
+          ),
+          strokeMain,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(13.2, 13.2, 6.8, 6.8),
+            const Radius.circular(1.8),
+          ),
+          strokeMain,
+        );
+        break;
+
+      case BareIconKind.haptic:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(7.2, 3.8, 9.6, 16.4),
+            const Radius.circular(2.4),
+          ),
+          strokeMain,
+        );
+        final hp = accentStroke(tokens.emerald, 1.75);
+        canvas.drawLine(const Offset(4.2, 9.2), const Offset(4.2, 14.8), hp);
+        canvas.drawLine(const Offset(19.8, 9.2), const Offset(19.8, 14.8), hp);
+        break;
+
+      case BareIconKind.info:
+        canvas.drawCircle(const Offset(12, 12), 8.2, strokeMain);
+        canvas.drawCircle(const Offset(12, 8.4), 1.05, fill(tokens.blue));
+        canvas.drawLine(
+          const Offset(12, 11.4),
+          const Offset(12, 16.2),
+          accentStroke(tokens.blue, 1.9),
+        );
+        break;
+
+      case BareIconKind.versionTag:
+        final tp = Path()
+          ..moveTo(4.2, 7.6)
+          ..lineTo(14.8, 7.6)
+          ..lineTo(20.0, 12.0)
+          ..lineTo(14.8, 16.4)
+          ..lineTo(4.2, 16.4)
+          ..close();
+        canvas.drawPath(tp, strokeMain);
+        canvas.drawCircle(const Offset(9.0, 12.0), 1.4, fill(tokens.blue));
         break;
 
       case BareIconKind.tabMine:
