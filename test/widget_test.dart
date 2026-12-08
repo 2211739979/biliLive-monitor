@@ -5,10 +5,36 @@ import 'package:baolive_mobile/services/baolive_controller.dart';
 import 'package:baolive_mobile/services/update_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:baolive_mobile/widgets/room_media.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('hiResImageUrl upgrades platform thumbnail avatars', () {
+    expect(
+      hiResImageUrl('https://p3.douyinpic.com/aweme/100x100/aweme-avatar/abc.jpeg?from=1'),
+      'https://p3.douyinpic.com/aweme/720x720/aweme-avatar/abc.jpeg?from=1',
+    );
+    expect(
+      hiResImageUrl('https://p11.douyinpic.com/img/aweme-avatar/abc~c5_100x100.jpeg'),
+      'https://p11.douyinpic.com/img/aweme-avatar/abc~c5_720x720.jpeg',
+    );
+    expect(
+      hiResImageUrl('https://i0.hdslb.com/bfs/face/abc.jpg@100w_100h_1c.webp'),
+      'https://i0.hdslb.com/bfs/face/abc.jpg',
+    );
+    expect(
+      hiResImageUrl('https://apic.douyucdn.cn/upload/avatar/abc_middle.jpg'),
+      'https://apic.douyucdn.cn/upload/avatar/abc_big.jpg',
+    );
+    // Already high-res / unknown CDN stays untouched.
+    expect(
+      hiResImageUrl('https://p3.douyinpic.com/aweme/1080x1080/abc.jpeg'),
+      'https://p3.douyinpic.com/aweme/1080x1080/abc.jpeg',
+    );
+    expect(hiResImageUrl('https://example.com/a.png'), 'https://example.com/a.png');
+  });
+
   test('normalizeHost auto-completes http:// and trims trailing slash', () {
     expect(
       BaoLiveApiClient.normalizeHost('127.0.0.1:18010/'),

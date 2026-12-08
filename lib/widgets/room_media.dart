@@ -74,7 +74,61 @@ class HollowStatusDot extends StatelessWidget {
   }
 }
 
+/// Rewrites platform thumbnail URLs to their high-resolution variants.
+/// Douyin/Bilibili/Douyu/Huya APIs return ~100px avatars by default, which look
+/// blurry once scaled into wide strips or tiles.
+String hiResImageUrl(String url) {
+  var u = url.trim();
+  if (u.isEmpty) return u;
+
+  // Bilibili hdslb: strip `@100w_100h_1c.webp`-style resize suffixes.
+  if (u.contains('hdslb.com')) {
+    final at = u.indexOf('@');
+    if (at > 0) u = u.substring(0, at);
+    return u;
+  }
+
+  // Douyin / Toutiao CDN: `/100x100/`, `~c5_100x100`, `~tplv-xxx:100:100`.
+  if (u.contains('douyinpic.com') ||
+      u.contains('byteimg.com') ||
+      u.contains('douyincdn.com') ||
+      u.contains('pstatp.com')) {
+    u = u.replaceAllMapped(
+      RegExp(r'([/_~])(\d{2,3})x(\d{2,3})(?=[/._~?:]|$)'),
+      (m) {
+        final w = int.tryParse(m[2]!) ?? 0;
+        return w > 0 && w < 400 ? '${m[1]}720x720' : m[0]!;
+      },
+    );
+    u = u.replaceAllMapped(
+      RegExp(r':(\d{2,3}):(\d{2,3})(?=[.~?:]|$)'),
+      (m) {
+        final w = int.tryParse(m[1]!) ?? 0;
+        return w > 0 && w < 400 ? ':720:720' : m[0]!;
+      },
+    );
+    return u;
+  }
+
+  // Douyu: `_small.jpg` / `_middle.jpg` -> `_big.jpg`.
+  if (u.contains('douyucdn')) {
+    return u.replaceAllMapped(
+      RegExp(r'_(small|middle)\.(jpg|png|webp)'),
+      (m) => '_big.${m[2]}',
+    );
+  }
+
+  // Huya: drop `?imageview/.../w/100/h/100` thumbnail transforms.
+  if (u.contains('huya') && u.contains('imageview')) {
+    final q = u.indexOf('?');
+    if (q > 0) u = u.substring(0, q);
+  }
+  return u;
+}
+
 /// Reusable network image with graceful zero-broken-icon fallback.
+/// Tries the high-res variant first, falls back to the original URL, then to
+/// the painted placeholder.
 class _SafeRoomImage extends StatelessWidget {
   const _SafeRoomImage({
     required this.url,
@@ -86,22 +140,29 @@ class _SafeRoomImage extends StatelessWidget {
   final Widget fallback;
   final Alignment alignment;
 
-  @override
-  Widget build(BuildContext context) {
-    final u = url?.trim();
-    if (u == null || !u.startsWith('http')) return fallback;
+  Widget _net(String src, Widget onError) {
     return Image.network(
-      u,
+      src,
       fit: BoxFit.cover,
       alignment: alignment,
       headers: kMediaHeaders,
       gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => fallback,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, __, ___) => onError,
       frameBuilder: (context, child, frame, wasSync) {
         if (wasSync || frame != null) return child;
         return fallback;
       },
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url?.trim();
+    if (u == null || !u.startsWith('http')) return fallback;
+    final hi = hiResImageUrl(u);
+    if (hi == u) return _net(u, fallback);
+    return _net(hi, _net(u, fallback));
   }
 }
 
@@ -492,11 +553,11 @@ class RoomFadeStripRow extends StatelessWidget {
         end: Alignment.centerRight,
         colors: [
           Color(0xFFFFFFFF),
-          Color(0xEBFFFFFF),
-          Color(0x6BFFFFFF),
+          Color(0xF2FFFFFF),
+          Color(0x80FFFFFF),
           Color(0x00FFFFFF),
         ],
-        stops: [0.0, 0.34, 0.64, 0.96],
+        stops: [0.0, 0.45, 0.74, 1.0],
       ).createShader(bounds),
       child: media,
     );
@@ -598,11 +659,13 @@ class RoomFadeStripRow extends StatelessWidget {
           child: Stack(
             children: [
               // Full-bleed left media dissolving seamlessly rightward
+              // Narrower strip (~1.7x row height) so square avatars are
+              // upscaled far less and stay sharp.
               Positioned(
                 left: 0,
                 top: 0,
                 bottom: 0,
-                width: 164,
+                width: 128,
                 child: fadedMedia,
               ),
               if (isRec)
@@ -625,7 +688,7 @@ class RoomFadeStripRow extends StatelessWidget {
               // Foreground text starting cleanly in the dissolved pure-white zone
               Positioned.fill(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(120, 0, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(108, 0, 20, 0),
                   child: Row(
                     children: [
                       Expanded(
