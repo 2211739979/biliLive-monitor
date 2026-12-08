@@ -346,31 +346,14 @@ class HomeScreen extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                '直播间',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                  color: t.ink1,
-                                ),
-                              ),
-                              if (sorted.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  recCount > 0
-                                      ? '$recCount 路直播中'
-                                      : '精选 ${visibleRooms.length} / ${sorted.length}',
-                                  style: numStyle(
-                                    TextStyle(fontSize: 12, color: t.ink3),
-                                  ),
-                                ),
-                              ],
-                            ],
+                          Text(
+                            '直播间',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: t.ink1,
+                            ),
                           ),
                           GestureDetector(
                             onTap: () => controller.setTab(1),
