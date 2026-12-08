@@ -30,10 +30,7 @@ class StatusDot extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
@@ -73,11 +70,7 @@ class ThinProgressBar extends StatelessWidget {
             return Row(
               children: [
                 if (p1 > 0)
-                  Container(
-                    width: maxW * p1,
-                    height: height,
-                    color: color,
-                  ),
+                  Container(width: maxW * p1, height: height, color: color),
                 if (p2 > 0 && secondaryColor != null)
                   Container(
                     width: maxW * p2,
@@ -95,11 +88,7 @@ class ThinProgressBar extends StatelessWidget {
 
 /// Clean flat 36x20 emerald switch matching `.sw` in prototype.
 class FlushSwitch extends StatelessWidget {
-  const FlushSwitch({
-    super.key,
-    required this.value,
-    this.onChanged,
-  });
+  const FlushSwitch({super.key, required this.value, this.onChanged});
 
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -286,9 +275,12 @@ class FlushTwoActionRow extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         border: Border(
-          top: topBorder ? BorderSide(color: t.line, width: 1) : BorderSide.none,
-          bottom:
-              bottomBorder ? BorderSide(color: t.line, width: 1) : BorderSide.none,
+          top: topBorder
+              ? BorderSide(color: t.line, width: 1)
+              : BorderSide.none,
+          bottom: bottomBorder
+              ? BorderSide(color: t.line, width: 1)
+              : BorderSide.none,
         ),
       ),
       padding: EdgeInsets.symmetric(vertical: verticalPadding),
@@ -361,10 +353,7 @@ class _FlushActionCell extends StatelessWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (leading != null) ...[
-                    leading!,
-                    const SizedBox(width: 6),
-                  ],
+                  if (leading != null) ...[leading!, const SizedBox(width: 6)],
                   Text(
                     label,
                     style: TextStyle(

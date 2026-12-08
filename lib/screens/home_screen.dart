@@ -4,6 +4,7 @@ import '../models/baolive_models.dart';
 import '../services/baolive_controller.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
+import '../widgets/coach_tour.dart';
 import '../widgets/flush_primitives.dart';
 import '../widgets/room_media.dart';
 import 'quick_add_sheet.dart';
@@ -57,6 +58,7 @@ class HomeScreen extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       GestureDetector(
+                        key: TourTargets.serverPill,
                         onTap: () {
                           controller.refreshAll();
                           showFlushToast(
@@ -217,6 +219,7 @@ class HomeScreen extends StatelessWidget {
                       child: Row(
                         children: [
                           _QuickBareAction(
+                            key: TourTargets.addAction,
                             icon: BareIconKind.add,
                             label: '添加',
                             onTap: () async {
@@ -384,9 +387,7 @@ class HomeScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 38),
                         child: Center(
                           child: Text(
-                            controller.isRefreshing
-                                ? '加载中…'
-                                : '还没有直播间',
+                            controller.isRefreshing ? '加载中…' : '还没有直播间',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12.5, color: t.ink3),
                           ),
@@ -404,6 +405,7 @@ class HomeScreen extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: RoomMonitorTile(
+                                  key: row == 0 ? TourTargets.firstRoom : null,
                                   room: visibleRooms[row],
                                   now: now,
                                   onTap: () => onOpenRoom(visibleRooms[row]),
@@ -494,6 +496,7 @@ class _HeroMetricPair extends StatelessWidget {
 
 class _QuickBareAction extends StatelessWidget {
   const _QuickBareAction({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

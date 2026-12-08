@@ -47,10 +47,16 @@ class UpdateService {
   /// Returns `> 0` if `latest` is newer than `current`.
   static int compareVersions(String latest, String current) {
     List<int> parse(String s) {
-      final cleaned = s.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
+      final cleaned = s
+          .trim()
+          .replaceFirst(RegExp(r'^[vV]'), '')
+          .split('+')
+          .first;
       return cleaned
           .split('.')
-          .map((part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+          .map(
+            (part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
+          )
           .toList();
     }
 
@@ -67,7 +73,9 @@ class UpdateService {
 
   /// Queries GitHub Releases `latest` API and returns [AppReleaseInfo] if reachable.
   Future<AppReleaseInfo?> fetchLatestRelease() async {
-    final uri = Uri.parse('https://api.github.com/repos/$repoSlug/releases/latest');
+    final uri = Uri.parse(
+      'https://api.github.com/repos/$repoSlug/releases/latest',
+    );
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client.getUrl(uri);
@@ -94,16 +102,18 @@ class UpdateService {
           if (name.endsWith('.apk') &&
               (name.contains('arm64') || apkUrl == null)) {
             apkUrl = item['browser_download_url']?.toString();
-            apkSize = (item['size'] is num) ? (item['size'] as num).toInt() : null;
+            apkSize = (item['size'] is num)
+                ? (item['size'] as num).toInt()
+                : null;
             if (name.contains('arm64')) break;
           }
         }
       }
 
       final notes = (json['body'] ?? '').toString().trim();
-      final htmlUrl = (json['html_url'] ??
-              'https://github.com/$repoSlug/releases/latest')
-          .toString();
+      final htmlUrl =
+          (json['html_url'] ?? 'https://github.com/$repoSlug/releases/latest')
+              .toString();
 
       return AppReleaseInfo(
         version: tag.replaceFirst(RegExp(r'^[vV]'), ''),
@@ -175,7 +185,8 @@ class UpdateService {
     required int? expectedBytes,
     required void Function(double progress, String statusText) onProgress,
   }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
     final file = File(targetPath);
     IOSink? sink;
     try {
@@ -186,7 +197,9 @@ class UpdateService {
         throw Exception('HTTP ${res.statusCode}');
       }
 
-      final total = res.contentLength > 0 ? res.contentLength : (expectedBytes ?? 0);
+      final total = res.contentLength > 0
+          ? res.contentLength
+          : (expectedBytes ?? 0);
       sink = file.openWrite();
       var received = 0;
       var lastEmitMs = 0;

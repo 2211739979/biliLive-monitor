@@ -17,18 +17,13 @@ Future<void> openUpdateSheet({
 }) {
   return showFlushBottomSheet<void>(
     context: context,
-    builder: (ctx) => _UpdateSheetBody(
-      controller: controller,
-      preloaded: preloaded,
-    ),
+    builder: (ctx) =>
+        _UpdateSheetBody(controller: controller, preloaded: preloaded),
   );
 }
 
 class _UpdateSheetBody extends StatefulWidget {
-  const _UpdateSheetBody({
-    required this.controller,
-    this.preloaded,
-  });
+  const _UpdateSheetBody({required this.controller, this.preloaded});
 
   final BaoLiveController controller;
   final AppReleaseInfo? preloaded;
@@ -145,9 +140,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             ),
             Text(
               '当前 v$kAppVersion',
-              style: numStyle(
-                TextStyle(fontSize: 12, color: t.ink3),
-              ),
+              style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
             ),
           ],
         ),
@@ -204,20 +197,12 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
               rel.releaseNotes,
               maxLines: 6,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.6,
-                color: t.ink2,
-              ),
+              style: TextStyle(fontSize: 12.5, height: 1.6, color: t.ink2),
             ),
           ),
 
           if (_downloading) ...[
-            ThinProgressBar(
-              progress: _progress,
-              color: t.blue,
-              height: 4,
-            ),
+            ThinProgressBar(progress: _progress, color: t.blue, height: 4),
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

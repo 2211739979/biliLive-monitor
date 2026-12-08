@@ -8,7 +8,6 @@ import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
 import 'bili_auth_sheet.dart';
-import 'onboarding_screen.dart';
 import 'update_sheet.dart';
 
 /// 1:1 Pure-White Flush Mine / Settings Screen (`④ 我的`).
@@ -33,10 +32,8 @@ class MineScreen extends StatelessWidget {
     final now = DateTime.now();
     final disk = controller.diskSpace;
 
-    final freeGbText =
-        disk != null ? disk.freeGb.toStringAsFixed(1) : '--';
-    final totalGbText =
-        disk != null ? '${disk.totalGb.round()} GB' : '-- GB';
+    final freeGbText = disk != null ? disk.freeGb.toStringAsFixed(1) : '--';
+    final totalGbText = disk != null ? '${disk.totalGb.round()} GB' : '-- GB';
     final estHours = disk?.estimatedRecordHours ?? 0;
     final usedFrac = disk?.usedFraction ?? 0.0;
     final reclaimBytes = controller.reclaimableBytes;
@@ -44,13 +41,15 @@ class MineScreen extends StatelessWidget {
         ? (reclaimBytes / disk.totalBytes).clamp(0.0, 0.35)
         : 0.0;
 
-    final biliUser =
-        controller.biliUsers.isNotEmpty ? controller.biliUsers.first : null;
+    final biliUser = controller.biliUsers.isNotEmpty
+        ? controller.biliUsers.first
+        : null;
     final biliDays = biliUser?.remainingDays(now);
     final biliExpiring = biliUser?.isExpiringSoon(now) ?? false;
 
-    final douyuUser =
-        controller.douyuUsers.isNotEmpty ? controller.douyuUsers.first : null;
+    final douyuUser = controller.douyuUsers.isNotEmpty
+        ? controller.douyuUsers.first
+        : null;
     final douyuDays = douyuUser?.remainingDays(now);
     final douyuExpiring = douyuUser?.isExpiringSoon(now) ?? false;
 
@@ -61,12 +60,12 @@ class MineScreen extends StatelessWidget {
         ? '在线 · ${controller.latencyMs}ms ›'
         : '已连接 ›';
 
-    final notifySummary = (controller.alertNotifyEnabled &&
-            controller.diskNotifyEnabled)
+    final notifySummary =
+        (controller.alertNotifyEnabled && controller.diskNotifyEnabled)
         ? '已开启 ›'
         : (controller.alertNotifyEnabled
-            ? '仅异常 ›'
-            : (controller.diskNotifyEnabled ? '仅磁盘 ›' : '已关闭 ›'));
+              ? '仅异常 ›'
+              : (controller.diskNotifyEnabled ? '仅磁盘 ›' : '已关闭 ›'));
 
     final hasUpdate = controller.availableUpdate != null;
 
@@ -142,16 +141,13 @@ class MineScreen extends StatelessWidget {
                                 disk != null
                                     ? '可用存储 (约可录 $estHours 小时)'
                                     : '可用存储',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: t.ink2,
-                                ),
+                                style: TextStyle(fontSize: 12.5, color: t.ink2),
                               ),
                               GestureDetector(
                                 onTap: () async {
                                   controller.triggerHaptic();
-                                  final msg =
-                                      await controller.cleanCompletedOutputs();
+                                  final msg = await controller
+                                      .cleanCompletedOutputs();
                                   if (context.mounted) {
                                     showFlushToast(context, msg);
                                   }
@@ -189,18 +185,14 @@ class MineScreen extends StatelessWidget {
                               Text(
                                 'GB / $totalGbText',
                                 style: numStyle(
-                                  TextStyle(
-                                    fontSize: 13,
-                                    color: t.ink3,
-                                  ),
+                                  TextStyle(fontSize: 13, color: t.ink3),
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 12),
                           ThinProgressBar(
-                            progress:
-                                (usedFrac - reclaimFrac).clamp(0.0, 1.0),
+                            progress: (usedFrac - reclaimFrac).clamp(0.0, 1.0),
                             color: t.blue,
                             secondaryFraction: reclaimFrac,
                             secondaryColor: t.amber,
@@ -236,10 +228,10 @@ class MineScreen extends StatelessWidget {
                         biliUser == null
                             ? '去绑定 ›'
                             : (biliDays != null
-                                ? (biliExpiring
-                                    ? '剩 ${biliDays.clamp(0, 99)} 天 · 续期 ›'
-                                    : '有效 $biliDays 天 ›')
-                                : '${biliUser.name} ›'),
+                                  ? (biliExpiring
+                                        ? '剩 ${biliDays.clamp(0, 99)} 天 · 续期 ›'
+                                        : '有效 $biliDays 天 ›')
+                                  : '${biliUser.name} ›'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -262,10 +254,10 @@ class MineScreen extends StatelessWidget {
                         douyuUser == null
                             ? '未绑定'
                             : (douyuDays != null
-                                ? (douyuExpiring
-                                    ? '剩 ${douyuDays.clamp(0, 99)} 天 · 续期 ›'
-                                    : '有效 $douyuDays 天')
-                                : douyuUser.name),
+                                  ? (douyuExpiring
+                                        ? '剩 ${douyuDays.clamp(0, 99)} 天 · 续期 ›'
+                                        : '有效 $douyuDays 天')
+                                  : douyuUser.name),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -277,8 +269,9 @@ class MineScreen extends StatelessWidget {
                       onTap: () async {
                         if (douyuUser != null) {
                           try {
-                            await controller.api
-                                .refreshDouyuUser(douyuUser.uid);
+                            await controller.api.refreshDouyuUser(
+                              douyuUser.uid,
+                            );
                             await controller.refreshAll(silent: true);
                             if (context.mounted) {
                               showFlushToast(context, '已刷新');
@@ -302,10 +295,7 @@ class MineScreen extends StatelessWidget {
                       title: '主题配色',
                       trailing: Text(
                         '${controller.palette.label} ›',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: t.ink2,
-                        ),
+                        style: TextStyle(fontSize: 12.5, color: t.ink2),
                       ),
                       onTap: () => _openPaletteSheet(context),
                     ),
@@ -315,10 +305,7 @@ class MineScreen extends StatelessWidget {
                       title: '录制页视图',
                       trailing: Text(
                         controller.roomsGridMode ? '2 列宫格 ›' : '渐隐长条 ›',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: t.ink2,
-                        ),
+                        style: TextStyle(fontSize: 12.5, color: t.ink2),
                       ),
                       onTap: () => _openRoomsViewSheet(context),
                     ),
@@ -330,7 +317,8 @@ class MineScreen extends StatelessWidget {
                         notifySummary,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: (controller.alertNotifyEnabled ||
+                          color:
+                              (controller.alertNotifyEnabled ||
                                   controller.diskNotifyEnabled)
                               ? t.ink2
                               : t.ink3,
@@ -343,9 +331,7 @@ class MineScreen extends StatelessWidget {
                       icon: BareIconKind.haptic,
                       title: '触感反馈',
                       hasBorder: false,
-                      trailing: FlushSwitch(
-                        value: controller.hapticsEnabled,
-                      ),
+                      trailing: FlushSwitch(value: controller.hapticsEnabled),
                       onTap: () => controller.setHapticsEnabled(
                         !controller.hapticsEnabled,
                       ),
@@ -361,13 +347,7 @@ class MineScreen extends StatelessWidget {
                         '›',
                         style: TextStyle(fontSize: 13, color: t.ink3),
                       ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (ctx) => OnboardingScreen(
-                            onDone: () => Navigator.of(ctx).pop(),
-                          ),
-                        ),
-                      ),
+                      onTap: controller.replayTutorial,
                     ),
 
                     _MineFlushRow(
@@ -375,10 +355,7 @@ class MineScreen extends StatelessWidget {
                       title: '关于 biliLive-monitor',
                       trailing: Text(
                         'GitHub ›',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: t.ink3,
-                        ),
+                        style: TextStyle(fontSize: 12.5, color: t.ink3),
                       ),
                       onTap: () => _openAboutSheet(context),
                     ),
@@ -394,8 +371,9 @@ class MineScreen extends StatelessWidget {
                         style: numStyle(
                           TextStyle(
                             fontSize: 12.5,
-                            fontWeight:
-                                hasUpdate ? FontWeight.w600 : FontWeight.w500,
+                            fontWeight: hasUpdate
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                             color: hasUpdate ? t.orange : t.ink3,
                           ),
                         ),
@@ -440,8 +418,9 @@ class MineScreen extends StatelessWidget {
                 _SheetOptionRow(
                   label: BaoPaletteId.values[i].label,
                   selected: controller.palette == BaoPaletteId.values[i],
-                  swatchColor:
-                      BaoTokens.ofPalette(BaoPaletteId.values[i]).headBg,
+                  swatchColor: BaoTokens.ofPalette(
+                    BaoPaletteId.values[i],
+                  ).headBg,
                   hasBorder: i < BaoPaletteId.values.length - 1,
                   onTap: () {
                     controller.setPalette(BaoPaletteId.values[i]);
@@ -576,9 +555,7 @@ class MineScreen extends StatelessWidget {
                     ),
                     Text(
                       'v$kAppVersion ($kAppBuildNumber)',
-                      style: numStyle(
-                        TextStyle(fontSize: 12, color: t.ink3),
-                      ),
+                      style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
                     ),
                   ],
                 ),
@@ -587,11 +564,7 @@ class MineScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               'biliLive-tools 手机端',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: t.ink2,
-              ),
+              style: TextStyle(fontSize: 13, height: 1.6, color: t.ink2),
             ),
             const SizedBox(height: 10),
             Text(

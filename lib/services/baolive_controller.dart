@@ -126,6 +126,32 @@ class BaoLiveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _tourRun = 0;
+  int get tourRun => _tourRun;
+
+  /// Test/preview only: show the main shell with sample data, no server.
+  @visibleForTesting
+  void debugSeed({
+    required List<RecorderItem> recorders,
+    DiskSpaceInfo? disk,
+    int latencyMs = 38,
+  }) {
+    _booting = false;
+    _authenticated = true;
+    _recorders = recorders;
+    _diskSpace = disk;
+    _latencyMs = latencyMs;
+    notifyListeners();
+  }
+
+  /// Replays the home-screen spotlight tour (from 我的 → 使用教程).
+  void replayTutorial() {
+    _onboardingSeen = false;
+    _tourRun++;
+    _currentTab = 0;
+    notifyListeners();
+  }
+
   int get currentTab => _currentTab;
   String get roomFilter => _roomFilter;
   String get queueFilter => _queueFilter;
@@ -210,7 +236,8 @@ class BaoLiveController extends ChangeNotifier {
     final savedHost = _prefs?.getString(_kHostKey) ?? '';
     String savedKey = '';
     try {
-      savedKey = (await _secure
+      savedKey =
+          (await _secure
               .read(key: 'baolive_passkey')
               .timeout(const Duration(seconds: 2))) ??
           '';
@@ -493,7 +520,9 @@ class BaoLiveController extends ChangeNotifier {
             NativeBridge.instance.showAlertNotification(
               id: r.id.hashCode & 0x7FFFFFFF,
               title: '${r.ownerName} 已开播并开始录制',
-              body: r.roomTitle.isNotEmpty ? r.roomTitle : '${r.platformLabel}直播录制中',
+              body: r.roomTitle.isNotEmpty
+                  ? r.roomTitle
+                  : '${r.platformLabel}直播录制中',
               route: 'room:${r.id}',
             );
           }
@@ -517,9 +546,10 @@ class BaoLiveController extends ChangeNotifier {
       }
 
       final now = DateTime.now();
-      final expiring = [..._biliUsers, ..._douyuUsers]
-          .where((u) => (u.remainingDays(now) ?? 99) <= 2)
-          .toList();
+      final expiring = [
+        ..._biliUsers,
+        ..._douyuUsers,
+      ].where((u) => (u.remainingDays(now) ?? 99) <= 2).toList();
       if (expiring.isNotEmpty && !_notifiedCookieExpiring) {
         _notifiedCookieExpiring = true;
         final u = expiring.first;
@@ -574,7 +604,8 @@ class BaoLiveController extends ChangeNotifier {
 
   void handleIncomingShareText(String rawText) {
     final match = kLiveUrlRegex.firstMatch(rawText);
-    final url = match?.group(0) ?? (rawText.startsWith('http') ? rawText.trim() : null);
+    final url =
+        match?.group(0) ?? (rawText.startsWith('http') ? rawText.trim() : null);
     if (url != null && url.isNotEmpty) {
       _pendingQuickAddUrl = url;
       notifyListeners();
@@ -629,7 +660,9 @@ class BaoLiveController extends ChangeNotifier {
         count++;
       }
     }
-    final abnormalWebhooks = await api.testWebhook().catchError((_) => const <Map<String, dynamic>>[]);
+    final abnormalWebhooks = await api.testWebhook().catchError(
+      (_) => const <Map<String, dynamic>>[],
+    );
     if (abnormalWebhooks.isNotEmpty) {
       final ids = abnormalWebhooks
           .map((e) => (e['id'] ?? '').toString())

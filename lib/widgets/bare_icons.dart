@@ -210,10 +210,7 @@ class _BareIconPainter extends CustomPainter {
       case BareIconKind.bell:
         final bell = Path()
           ..moveTo(6, 9.5)
-          ..arcToPoint(
-            const Offset(18, 9.5),
-            radius: const Radius.circular(6),
-          )
+          ..arcToPoint(const Offset(18, 9.5), radius: const Radius.circular(6))
           ..lineTo(20.2, 16.7)
           ..lineTo(3.8, 16.7)
           ..close();

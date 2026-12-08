@@ -218,10 +218,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   void _toggleAudioOnly() {
     setState(() => _audioOnly = !_audioOnly);
     NativeBridge.instance.setAutoPiP(!_audioOnly && _videoCtrl != null);
-    showFlushToast(
-      context,
-      _audioOnly ? '已切换为纯音频' : '已恢复直播视频画面',
-    );
+    showFlushToast(context, _audioOnly ? '已切换为纯音频' : '已恢复直播视频画面');
   }
 
   Future<void> _cycleVodSpeed() async {
@@ -287,10 +284,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   void _openRoomSettingsSheet() {
     showFlushBottomSheet<void>(
       context: context,
-      builder: (ctx) => _RoomSettingsSheet(
-        controller: widget.controller,
-        room: _room,
-      ),
+      builder: (ctx) =>
+          _RoomSettingsSheet(controller: widget.controller, room: _room),
     );
   }
 
@@ -603,8 +598,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                         _activeVod != null
                             ? _activeVod!.formattedDateTitle
                             : (room.roomTitle.isNotEmpty
-                                ? room.roomTitle
-                                : '${room.ownerName} 直播间'),
+                                  ? room.roomTitle
+                                  : '${room.ownerName} 直播间'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -646,9 +641,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                     style: const TextStyle(
                       color: Color(0xCCFFFFFF),
                       fontSize: 12,
-                      shadows: [
-                        Shadow(color: Colors.black54, blurRadius: 4),
-                      ],
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
                     ),
                   ),
                 ),
@@ -662,9 +655,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (_activeVod != null)
-                      _OsdTag(
-                        label: '回放 · ${_activeVod!.formattedDateTitle}',
-                      )
+                      _OsdTag(label: '回放 · ${_activeVod!.formattedDateTitle}')
                     else
                       _OsdTag(
                         leadingDot: isRec
@@ -680,10 +671,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                         onTap: _stopVod,
                       )
                     else
-                      _OsdTag(
-                        label: '省流听播',
-                        onTap: _toggleAudioOnly,
-                      ),
+                      _OsdTag(label: '省流听播', onTap: _toggleAudioOnly),
                   ],
                 ),
               ),
@@ -718,13 +706,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                               _OsdTag(
                                 label: '小窗',
                                 onTap: () async {
-                                  final ok =
-                                      await NativeBridge.instance.enterPiP();
+                                  final ok = await NativeBridge.instance
+                                      .enterPiP();
                                   if (!ok && mounted) {
-                                    showFlushToast(
-                                      context,
-                                      '仅安卓支持小窗',
-                                    );
+                                    showFlushToast(context, '仅安卓支持小窗');
                                   }
                                 },
                               ),
@@ -751,9 +736,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       children: [
         Text(
           formatHms(pos.inSeconds),
-          style: numStyle(
-            const TextStyle(color: Colors.white70, fontSize: 11),
-          ),
+          style: numStyle(const TextStyle(color: Colors.white70, fontSize: 11)),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -826,10 +809,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     return FlushTwoActionRow(
       leftLeading: StatusDot(color: t.emerald),
       leftLabel: _room.disableAutoCheck ? '自动监听已停' : '监听正常',
-      onLeftTap: () => showFlushToast(
-        context,
-        _room.disableAutoCheck ? '已暂停监听' : '监听中',
-      ),
+      onLeftTap: () =>
+          showFlushToast(context, _room.disableAutoCheck ? '已暂停监听' : '监听中'),
       rightLabel: '房间设置',
       rightColor: t.ink1,
       rightBold: false,
@@ -894,7 +875,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       itemCount: _history.length,
       itemBuilder: (context, index) {
         final h = _history[index];
-        final showDiag = index == 0 &&
+        final showDiag =
+            index == 0 &&
             _uploadFailReason != null &&
             _uploadFailReason!.isNotEmpty;
 
@@ -1022,10 +1004,7 @@ class _OsdTag extends StatelessWidget {
 }
 
 class _RoomSettingsSheet extends StatefulWidget {
-  const _RoomSettingsSheet({
-    required this.controller,
-    required this.room,
-  });
+  const _RoomSettingsSheet({required this.controller, required this.room});
 
   final BaoLiveController controller;
   final RecorderItem room;

@@ -5,10 +5,7 @@ import 'dart:io';
 /// Lightweight native SSE stream subscriber with exponential backoff reconnect
 /// (`2s -> 4s -> 8s -> 16s -> 30s`), matching BaoCode's micro-kernel transport style.
 class BaoSseSubscription {
-  BaoSseSubscription({
-    required this.uriBuilder,
-    required this.onData,
-  });
+  BaoSseSubscription({required this.uriBuilder, required this.onData});
 
   final Uri Function() uriBuilder;
   final void Function(String payload) onData;
@@ -51,21 +48,21 @@ class BaoSseSubscription {
           .transform(utf8.decoder)
           .transform(const LineSplitter())
           .listen(
-        (line) {
-          if (line.isEmpty) {
-            if (dataLines.isNotEmpty) {
-              final joined = dataLines.join('\n').trim();
-              dataLines.clear();
-              if (joined.isNotEmpty) onData(joined);
-            }
-          } else if (line.startsWith('data:')) {
-            dataLines.add(line.substring(5).trimLeft());
-          }
-        },
-        onError: (_) => _scheduleReconnect(),
-        onDone: _scheduleReconnect,
-        cancelOnError: true,
-      );
+            (line) {
+              if (line.isEmpty) {
+                if (dataLines.isNotEmpty) {
+                  final joined = dataLines.join('\n').trim();
+                  dataLines.clear();
+                  if (joined.isNotEmpty) onData(joined);
+                }
+              } else if (line.startsWith('data:')) {
+                dataLines.add(line.substring(5).trimLeft());
+              }
+            },
+            onError: (_) => _scheduleReconnect(),
+            onDone: _scheduleReconnect,
+            cancelOnError: true,
+          );
     } catch (_) {
       _scheduleReconnect();
     }

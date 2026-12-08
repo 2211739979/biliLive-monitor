@@ -235,7 +235,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Spacer(),
                       const SizedBox(height: 28),
 
-                      if (widget.isSwitching && widget.controller.isAuthenticated)
+                      if (widget.isSwitching &&
+                          widget.controller.isAuthenticated)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 14),
                           child: Center(

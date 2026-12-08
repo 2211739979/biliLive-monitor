@@ -80,8 +80,10 @@ class RecorderItem {
     if (isRecording) {
       final start = recordStartTimeMs;
       if (start != null && start > 0) {
-        final sec =
-            ((now.millisecondsSinceEpoch - start) / 1000).floor().clamp(0, 999999);
+        final sec = ((now.millisecondsSinceEpoch - start) / 1000).floor().clamp(
+          0,
+          999999,
+        );
         return formatHms(sec);
       }
       if (progressTimeText != null && progressTimeText!.isNotEmpty) {
@@ -174,12 +176,16 @@ class RecorderItem {
     final ownerName = liveOwner.isNotEmpty
         ? liveOwner
         : (remarks.isNotEmpty
-            ? remarks
-            : (extraOwner.isNotEmpty ? extraOwner : '直播间 $channelId'));
+              ? remarks
+              : (extraOwner.isNotEmpty ? extraOwner : '直播间 $channelId'));
 
     final liveTitle = (liveInfo['title'] ?? '').toString().trim();
-    final rawAvatar = (liveInfo['avatar'] ?? extra['avatar'] ?? '').toString().trim();
-    final rawCover = (liveInfo['cover'] ?? extra['cover'] ?? '').toString().trim();
+    final rawAvatar = (liveInfo['avatar'] ?? extra['avatar'] ?? '')
+        .toString()
+        .trim();
+    final rawCover = (liveInfo['cover'] ?? extra['cover'] ?? '')
+        .toString()
+        .trim();
     final avatarUrl = rawAvatar.startsWith('http') ? rawAvatar : null;
     final coverUrl = rawCover.startsWith('http') ? rawCover : null;
 
@@ -193,7 +199,8 @@ class RecorderItem {
     }
 
     int? startMs;
-    final rawStart = handle?['startTime'] ??
+    final rawStart =
+        handle?['startTime'] ??
         handle?['recordStartTime'] ??
         extra['recordStartTime'];
     if (rawStart is num) {
@@ -261,7 +268,7 @@ class QueueTaskItem {
   final String name;
   final String type; // 'ffmpeg' | 'danmu' | 'bili' | 'biliUpload' | ...
   final String
-      status; // 'pending' | 'running' | 'paused' | 'completed' | 'error' | 'canceled'
+  status; // 'pending' | 'running' | 'paused' | 'completed' | 'error' | 'canceled'
   final double progress; // 0..100
   final int durationMs;
   final int? startTimeMs;
@@ -291,8 +298,7 @@ class QueueTaskItem {
 
   double get effectiveProgress {
     if (children.isNotEmpty) {
-      final sum =
-          children.fold<double>(0, (acc, item) => acc + item.progress);
+      final sum = children.fold<double>(0, (acc, item) => acc + item.progress);
       return (sum / children.length).clamp(0, 100);
     }
     return progress.clamp(0, 100);
@@ -304,8 +310,9 @@ class QueueTaskItem {
       final pct = effectiveProgress.round();
       if (error != null && error!.trim().isNotEmpty) {
         final clean = error!.trim();
-        final shortErr =
-            clean.length > 12 ? '${clean.substring(0, 12)}…' : clean;
+        final shortErr = clean.length > 12
+            ? '${clean.substring(0, 12)}…'
+            : clean;
         return pct > 0 ? '$shortErr · $pct%' : shortErr;
       }
       return pct > 0 ? '任务中断 · $pct%' : '执行异常';
@@ -320,7 +327,9 @@ class QueueTaskItem {
     if (isPending) return '排队中';
     if (isCompleted) {
       if (startTimeMs != null) {
-        final dt = DateTime.fromMillisecondsSinceEpoch(startTimeMs! + durationMs);
+        final dt = DateTime.fromMillisecondsSinceEpoch(
+          startTimeMs! + durationMs,
+        );
         final hh = dt.hour.toString().padLeft(2, '0');
         final mm = dt.minute.toString().padLeft(2, '0');
         return '$hh:$mm ${isBiliUpload ? '已投稿' : '已完成'}';
@@ -334,14 +343,18 @@ class QueueTaskItem {
       parts.add(customProgressMsg!.trim());
     }
     if (children.length > 1) {
-      final cur = (children.where((c) => c.isCompleted).length + 1)
-          .clamp(1, children.length);
+      final cur = (children.where((c) => c.isCompleted).length + 1).clamp(
+        1,
+        children.length,
+      );
       parts.add('P$cur/P${children.length}');
     }
     final p = effectiveProgress;
     if (parts.isEmpty && p > 2 && durationMs > 1000) {
-      final remainSec =
-          (((durationMs / 1000) / p) * (100 - p)).round().clamp(1, 86400);
+      final remainSec = (((durationMs / 1000) / p) * (100 - p)).round().clamp(
+        1,
+        86400,
+      );
       if (remainSec < 60) {
         parts.add('剩 $remainSec 秒');
       } else {
@@ -351,10 +364,7 @@ class QueueTaskItem {
     return parts.isEmpty ? '处理中' : parts.join(' · ');
   }
 
-  QueueTaskItem copyWith({
-    String? status,
-    List<QueueTaskItem>? children,
-  }) {
+  QueueTaskItem copyWith({String? status, List<QueueTaskItem>? children}) {
     return QueueTaskItem(
       taskId: taskId,
       pid: pid,
@@ -391,16 +401,19 @@ class QueueTaskItem {
       progress: (json['progress'] is num)
           ? (json['progress'] as num).toDouble()
           : 0.0,
-      durationMs:
-          (json['duration'] is num) ? (json['duration'] as num).toInt() : 0,
-      startTimeMs:
-          (json['startTime'] is num) ? (json['startTime'] as num).toInt() : null,
+      durationMs: (json['duration'] is num)
+          ? (json['duration'] as num).toInt()
+          : 0,
+      startTimeMs: (json['startTime'] is num)
+          ? (json['startTime'] as num).toInt()
+          : null,
       output: json['output']?.toString(),
       error: json['error']?.toString(),
       customProgressMsg:
           (json['custsomProgressMsg'] ?? json['customProgressMsg'])?.toString(),
-      fileSizeBytes:
-          (extra['fileSize'] is num) ? (extra['fileSize'] as num).toInt() : null,
+      fileSizeBytes: (extra['fileSize'] is num)
+          ? (extra['fileSize'] as num).toInt()
+          : null,
       actions: actions,
     );
   }
@@ -455,9 +468,7 @@ class PlatformUser {
     final rawExp = json['expires'];
     int? expMs;
     if (rawExp is num && rawExp > 0) {
-      expMs = rawExp > 100000000000
-          ? rawExp.toInt()
-          : (rawExp * 1000).toInt();
+      expMs = rawExp > 100000000000 ? rawExp.toInt() : (rawExp * 1000).toInt();
     }
     return PlatformUser(
       uid: (json['uid'] is num)
@@ -474,8 +485,9 @@ class PlatformUser {
     final updated = json['updatedAt'] ?? json['createdAt'];
     int? expMs;
     if (updated is num && updated > 0) {
-      final base =
-          updated > 100000000000 ? updated.toInt() : (updated * 1000).toInt();
+      final base = updated > 100000000000
+          ? updated.toInt()
+          : (updated * 1000).toInt();
       expMs = base + 30 * 24 * 3600 * 1000;
     }
     return PlatformUser(
@@ -561,14 +573,16 @@ class DanmuMessage {
     final sender = json['sender'] is Map<String, dynamic>
         ? json['sender'] as Map<String, dynamic>
         : const <String, dynamic>{};
-    final name =
-        (sender['name'] ?? json['user'] ?? json['username'] ?? '观众').toString();
-    final content =
-        (json['text'] ?? json['content'] ?? json['name'] ?? '').toString();
+    final name = (sender['name'] ?? json['user'] ?? json['username'] ?? '观众')
+        .toString();
+    final content = (json['text'] ?? json['content'] ?? json['name'] ?? '')
+        .toString();
     final price = json['price'] ?? json['cost'];
 
     if (type == 'super_chat' || type == 'sc' || (price is num && price > 0)) {
-      final tag = (price is num && price > 0) ? '[SC ¥${price.round()}] ' : '[SC] ';
+      final tag = (price is num && price > 0)
+          ? '[SC ¥${price.round()}] '
+          : '[SC] ';
       return DanmuMessage(
         user: '$tag$name',
         text: content.isEmpty ? '发送了醒目留言' : content,
@@ -646,14 +660,16 @@ class RecordHistoryEntry {
     return RecordHistoryEntry(
       id: (json['id'] is num) ? (json['id'] as num).toInt() : 0,
       title: (json['title'] ?? '').toString(),
-      startTimeMs:
-          parseMs(json['record_start_time'] ?? json['live_start_time']),
+      startTimeMs: parseMs(
+        json['record_start_time'] ?? json['live_start_time'],
+      ),
       durationSec: (json['video_duration'] is num)
           ? (json['video_duration'] as num).round()
           : null,
       videoFilePath: json['video_file']?.toString(),
-      danmaNum:
-          (json['danma_num'] is num) ? (json['danma_num'] as num).toInt() : null,
+      danmaNum: (json['danma_num'] is num)
+          ? (json['danma_num'] as num).toInt()
+          : null,
     );
   }
 }
@@ -683,7 +699,10 @@ class ResolvedChannel {
     return providerId;
   }
 
-  factory ResolvedChannel.fromJson(Map<String, dynamic> json, String sourceUrl) {
+  factory ResolvedChannel.fromJson(
+    Map<String, dynamic> json,
+    String sourceUrl,
+  ) {
     return ResolvedChannel(
       providerId: (json['providerId'] ?? 'Bilibili').toString(),
       channelId: (json['channelId'] ?? '').toString(),

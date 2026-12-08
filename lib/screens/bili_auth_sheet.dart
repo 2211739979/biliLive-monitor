@@ -116,9 +116,7 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
     }
     if (mounted) {
       setState(() {
-        _statusHint = launched
-            ? '在 B站确认后返回即可'
-            : '未安装 B站，已切换为扫码';
+        _statusHint = launched ? '在 B站确认后返回即可' : '未安装 B站，已切换为扫码';
         if (!launched) _qrMode = true;
       });
     }
@@ -188,12 +186,8 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      primaryUser != null
-                          ? 'UID ${primaryUser.uid}'
-                          : '未授权',
-                      style: numStyle(
-                        TextStyle(fontSize: 11.5, color: t.ink3),
-                      ),
+                      primaryUser != null ? 'UID ${primaryUser.uid}' : '未授权',
+                      style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
                     ),
                   ],
                 ),
@@ -201,7 +195,9 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
               Text(
                 primaryUser == null
                     ? '未登录'
-                    : (remDays != null ? '有效 ${remDays.clamp(0, 365)} 天' : '有效'),
+                    : (remDays != null
+                          ? '有效 ${remDays.clamp(0, 365)} 天'
+                          : '有效'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

@@ -161,61 +161,57 @@ class RoomsScreen extends StatelessWidget {
                         ],
                       )
                     : gridMode
-                        ? ListView.builder(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-                            itemCount: (filtered.length + 1) ~/ 2,
-                            itemBuilder: (context, rowIdx) {
-                              final leftIdx = rowIdx * 2;
-                              final rightIdx = leftIdx + 1;
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: rightIdx < filtered.length - 1
-                                      ? 16
-                                      : 0,
+                    ? ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                        itemCount: (filtered.length + 1) ~/ 2,
+                        itemBuilder: (context, rowIdx) {
+                          final leftIdx = rowIdx * 2;
+                          final rightIdx = leftIdx + 1;
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              bottom: rightIdx < filtered.length - 1 ? 16 : 0,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: RoomMonitorTile(
+                                    room: filtered[leftIdx],
+                                    now: now,
+                                    onTap: () => onOpenRoom(filtered[leftIdx]),
+                                  ),
                                 ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: RoomMonitorTile(
-                                        room: filtered[leftIdx],
-                                        now: now,
-                                        onTap: () =>
-                                            onOpenRoom(filtered[leftIdx]),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: rightIdx < filtered.length
-                                          ? RoomMonitorTile(
-                                              room: filtered[rightIdx],
-                                              now: now,
-                                              onTap: () => onOpenRoom(
-                                                filtered[rightIdx],
-                                              ),
-                                            )
-                                          : const SizedBox.shrink(),
-                                    ),
-                                  ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: rightIdx < filtered.length
+                                      ? RoomMonitorTile(
+                                          room: filtered[rightIdx],
+                                          now: now,
+                                          onTap: () =>
+                                              onOpenRoom(filtered[rightIdx]),
+                                        )
+                                      : const SizedBox.shrink(),
                                 ),
-                              );
-                            },
-                          )
-                        : ListView.builder(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.only(top: 4, bottom: 20),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final r = filtered[index];
-                              return RoomFadeStripRow(
-                                room: r,
-                                now: now,
-                                hasBottomBorder: index < filtered.length - 1,
-                                onTap: () => onOpenRoom(r),
-                              );
-                            },
-                          ),
+                              ],
+                            ),
+                          );
+                        },
+                      )
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(top: 4, bottom: 20),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final r = filtered[index];
+                          return RoomFadeStripRow(
+                            room: r,
+                            now: now,
+                            hasBottomBorder: index < filtered.length - 1,
+                            onTap: () => onOpenRoom(r),
+                          );
+                        },
+                      ),
               ),
             ),
           ],
@@ -258,10 +254,22 @@ class _ViewModePainter extends CustomPainter {
 
     if (showGrid) {
       const r = Radius.circular(1.4);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 1.5, 5, 5), r), p);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 1.5, 5, 5), r), p);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 8.5, 5, 5), r), p);
-      canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 8.5, 5, 5), r), p);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 1.5, 5, 5), r),
+        p,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 1.5, 5, 5), r),
+        p,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(1.5, 8.5, 5, 5), r),
+        p,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(8.5, 8.5, 5, 5), r),
+        p,
+      );
     } else {
       canvas.drawLine(const Offset(1.5, 3.5), const Offset(13.5, 3.5), p);
       canvas.drawLine(const Offset(1.5, 7.5), const Offset(13.5, 7.5), p);

@@ -31,13 +31,15 @@ class NativeBridge {
     if (!Platform.isAndroid) return;
     try {
       await _ch.invokeMethod<bool>('requestNotificationPermission');
-      final initialShare =
-          await _ch.invokeMethod<String>('consumeInitialSharedText');
+      final initialShare = await _ch.invokeMethod<String>(
+        'consumeInitialSharedText',
+      );
       if (initialShare != null && initialShare.trim().isNotEmpty) {
         onSharedText?.call(initialShare.trim());
       }
-      final initialRoute =
-          await _ch.invokeMethod<String>('consumeInitialNotifyRoute');
+      final initialRoute = await _ch.invokeMethod<String>(
+        'consumeInitialNotifyRoute',
+      );
       if (initialRoute != null && initialRoute.trim().isNotEmpty) {
         onNotificationRoute?.call(initialRoute.trim());
       }
@@ -90,7 +92,9 @@ class NativeBridge {
   Future<bool> installApk(String filePath) async {
     if (!Platform.isAndroid) return false;
     try {
-      final res = await _ch.invokeMethod<bool>('installApk', {'path': filePath});
+      final res = await _ch.invokeMethod<bool>('installApk', {
+        'path': filePath,
+      });
       return res ?? false;
     } catch (_) {
       return false;

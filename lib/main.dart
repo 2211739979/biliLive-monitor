@@ -4,7 +4,6 @@ import 'models/baolive_models.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/mine_screen.dart';
-import 'screens/onboarding_screen.dart';
 import 'screens/queue_screen.dart';
 import 'screens/room_detail_screen.dart';
 import 'screens/rooms_screen.dart';
@@ -12,6 +11,7 @@ import 'screens/quick_add_sheet.dart';
 import 'services/baolive_controller.dart';
 import 'theme/flush_theme.dart';
 import 'widgets/bare_icons.dart';
+import 'widgets/coach_tour.dart';
 import 'widgets/flush_primitives.dart';
 
 void main() {
@@ -121,10 +121,8 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
   void _openRoomDetail(RecorderItem room) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => RoomDetailScreen(
-          controller: widget.controller,
-          initialRoom: room,
-        ),
+        builder: (_) =>
+            RoomDetailScreen(controller: widget.controller, initialRoom: room),
       ),
     );
   }
@@ -135,14 +133,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
     final t = BaoTokens.of(context);
 
     if (c.isBooting) {
-      return Scaffold(
-        backgroundColor: t.canvas,
-        body: const SizedBox.expand(),
-      );
-    }
-
-    if (!c.onboardingSeen) {
-      return OnboardingScreen(onDone: c.markOnboardingSeen);
+      return Scaffold(backgroundColor: t.canvas, body: const SizedBox.expand());
     }
 
     if (!c.isAuthenticated || _switchingServer) {
@@ -160,12 +151,14 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       1 => RoomsScreen(controller: c, onOpenRoom: _openRoomDetail),
       2 => QueueScreen(controller: c),
       _ => MineScreen(
-          controller: c,
-          onOpenServerSwitch: () => setState(() => _switchingServer = true),
-        ),
+        controller: c,
+        onOpenServerSwitch: () => setState(() => _switchingServer = true),
+      ),
     };
 
-    return Scaffold(
+    final showTour = !c.onboardingSeen && c.currentTab == 0;
+
+    final scaffold = Scaffold(
       backgroundColor: t.canvas,
       body: body,
       bottomNavigationBar: DecoratedBox(
@@ -188,6 +181,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
                   onTap: () => c.setTab(0),
                 ),
                 _BottomNavCell(
+                  key: TourTargets.roomsTab,
                   label: '录制',
                   active: c.currentTab == 1,
                   icon: BareIconKind.tabRooms,
@@ -196,6 +190,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
                   onTap: () => c.setTab(1),
                 ),
                 _BottomNavCell(
+                  key: TourTargets.queueTab,
                   label: '队列',
                   active: c.currentTab == 2,
                   icon: BareIconKind.tabQueue,
@@ -204,6 +199,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
                   onTap: () => c.setTab(2),
                 ),
                 _BottomNavCell(
+                  key: TourTargets.mineTab,
                   label: '我的',
                   active: c.currentTab == 3,
                   icon: BareIconKind.tabMine,
@@ -217,11 +213,25 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
         ),
       ),
     );
+
+    if (!showTour) return scaffold;
+    return Stack(
+      children: [
+        scaffold,
+        CoachTour(
+          key: ValueKey('tour-${c.tourRun}'),
+          steps: kHomeTourSteps,
+          startDelay: const Duration(milliseconds: 600),
+          onFinish: c.markOnboardingSeen,
+        ),
+      ],
+    );
   }
 }
 
 class _BottomNavCell extends StatelessWidget {
   const _BottomNavCell({
+    super.key,
     required this.label,
     required this.active,
     required this.icon,

@@ -214,9 +214,7 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
 }
 
 /// Tabular numeric text style matching `.num` in prototype.
-TextStyle numStyle(
-  TextStyle base,
-) {
+TextStyle numStyle(TextStyle base) {
   return base.copyWith(
     fontFeatures: const [FontFeature.tabularFigures()],
     letterSpacing: -0.2,

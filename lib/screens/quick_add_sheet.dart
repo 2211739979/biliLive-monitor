@@ -289,7 +289,6 @@ class _QuickAddSheetBodyState extends State<_QuickAddSheetBody> {
                           color: t.ink1,
                         ),
                       ),
-
                     ],
                   ),
                 ),

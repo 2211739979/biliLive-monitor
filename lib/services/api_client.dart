@@ -32,9 +32,7 @@ class VersionCheckResult {
 
 /// Pure Dart REST client speaking 100% native `renmu123/biliLive-tools` `:18010` protocol.
 class BaoLiveApiClient {
-  BaoLiveApiClient({
-    this.onUnauthorized,
-  });
+  BaoLiveApiClient({this.onUnauthorized});
 
   final void Function()? onUnauthorized;
 
@@ -276,10 +274,9 @@ class BaoLiveApiClient {
             final rawAvatar = (info['avatar'] ?? '').toString().trim();
             final rawCover = (info['cover'] ?? '').toString().trim();
             return r.copyWith(
-              ownerName:
-                  (r.ownerName.startsWith('直播间 ') && owner.isNotEmpty)
-                      ? owner
-                      : null,
+              ownerName: (r.ownerName.startsWith('直播间 ') && owner.isNotEmpty)
+                  ? owner
+                  : null,
               roomTitle: r.roomTitle.isEmpty && title.isNotEmpty ? title : null,
               living: r.living || living,
               avatarUrl: rawAvatar.startsWith('http') ? rawAvatar : null,
@@ -548,11 +545,7 @@ class BaoLiveApiClient {
   }
 
   Future<({String status, String? failReason})> pollBiliLogin(String id) async {
-    final data = await _request(
-      'GET',
-      '/bili/login/poll',
-      query: {'id': id},
-    );
+    final data = await _request('GET', '/bili/login/poll', query: {'id': id});
     if (data is Map<String, dynamic>) {
       return (
         status: (data['status'] ?? 'scan').toString(),
@@ -574,14 +567,14 @@ class BaoLiveApiClient {
   }
 
   Uri buildDanmaSseUri(String recorderId) {
-    return Uri.parse('$_baseUrl/sse/recorder/danma').replace(
-      queryParameters: {'auth': _passkey, 'id': recorderId},
-    );
+    return Uri.parse(
+      '$_baseUrl/sse/recorder/danma',
+    ).replace(queryParameters: {'auth': _passkey, 'id': recorderId});
   }
 
   Uri buildRunningTaskSseUri() {
-    return Uri.parse('$_baseUrl/sse/task/runningNum').replace(
-      queryParameters: {'auth': _passkey},
-    );
+    return Uri.parse(
+      '$_baseUrl/sse/task/runningNum',
+    ).replace(queryParameters: {'auth': _passkey});
   }
 }

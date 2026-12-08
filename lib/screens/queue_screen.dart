@@ -11,10 +11,7 @@ import '../widgets/flush_primitives.dart';
 /// - Concise progress rows (4-10 char subtitles), tap running item to toggle `暂停 | 中止`,
 ///   tap completed Bilibili manuscript `稿件 ›` to jump straight to Bilibili video.
 class QueueScreen extends StatelessWidget {
-  const QueueScreen({
-    super.key,
-    required this.controller,
-  });
+  const QueueScreen({super.key, required this.controller});
 
   final BaoLiveController controller;
 
@@ -88,10 +85,7 @@ class QueueScreen extends StatelessWidget {
                     },
                     child: Text(
                       '清空完成',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: t.ink3,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: t.ink3),
                     ),
                   ),
                 ],
@@ -145,8 +139,7 @@ class QueueScreen extends StatelessWidget {
                           return _ActiveTaskRow(
                             item: item,
                             controller: controller,
-                            expanded:
-                                controller.expandedTaskId == item.taskId,
+                            expanded: controller.expandedTaskId == item.taskId,
                             hasBorder: hasBorder,
                           );
                         },
@@ -263,18 +256,12 @@ class _ActiveTaskRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 9),
-            ThinProgressBar(
-              progress: pct / 100.0,
-              color: accent,
-            ),
+            ThinProgressBar(progress: pct / 100.0, color: accent),
             const SizedBox(height: 8),
             Text(
               item.conciseSubtitle,
               style: numStyle(
-                TextStyle(
-                  fontSize: 11.5,
-                  color: item.isError ? t.red : t.ink3,
-                ),
+                TextStyle(fontSize: 11.5, color: item.isError ? t.red : t.ink3),
               ),
             ),
 
@@ -370,9 +357,7 @@ class _CompletedTaskRow extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     item.conciseSubtitle,
-                    style: numStyle(
-                      TextStyle(fontSize: 11.5, color: t.ink3),
-                    ),
+                    style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
                   ),
                 ],
               ),
