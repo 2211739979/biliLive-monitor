@@ -61,12 +61,19 @@ class MineScreen extends StatelessWidget {
         ? '在线 · ${controller.latencyMs}ms ›'
         : '已连接 ›';
 
-    final notifySummary =
-        (controller.alertNotifyEnabled && controller.diskNotifyEnabled)
-        ? '已开启 ›'
-        : (controller.alertNotifyEnabled
-              ? '仅异常 ›'
-              : (controller.diskNotifyEnabled ? '仅磁盘 ›' : '已关闭 ›'));
+    final notifyOnCount =
+        (controller.liveNotifyEnabled ? 1 : 0) +
+        (controller.alertNotifyEnabled ? 1 : 0) +
+        (controller.diskNotifyEnabled ? 1 : 0);
+    final notifySummary = switch (notifyOnCount) {
+      3 => '已开启 ›',
+      0 => '已关闭 ›',
+      1 =>
+        controller.liveNotifyEnabled
+            ? '仅开播 ›'
+            : (controller.alertNotifyEnabled ? '仅异常 ›' : '仅磁盘 ›'),
+      _ => '已开 $notifyOnCount 项 ›',
+    };
 
     final hasUpdate = controller.availableUpdate != null;
 
@@ -303,11 +310,7 @@ class MineScreen extends StatelessWidget {
                         notifySummary,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color:
-                              (controller.alertNotifyEnabled ||
-                                  controller.diskNotifyEnabled)
-                              ? t.ink2
-                              : t.ink3,
+                          color: notifyOnCount > 0 ? t.ink2 : t.ink3,
                         ),
                       ),
                       onTap: () => _openNotifySheet(context),
@@ -489,6 +492,15 @@ class MineScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 10),
+              _MineFlushRow(
+                icon: BareIconKind.tabRooms,
+                title: '主播开播提醒',
+                trailing: FlushSwitch(value: controller.liveNotifyEnabled),
+                onTap: () {
+                  controller.triggerHaptic();
+                  controller.setLiveNotify(!controller.liveNotifyEnabled);
+                },
+              ),
               _MineFlushRow(
                 icon: BareIconKind.bell,
                 title: '录制与上传异常提醒',

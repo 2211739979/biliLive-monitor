@@ -49,6 +49,7 @@ class BaoLiveController extends ChangeNotifier {
   static const _kHostKey = 'baolive.host';
   static const _kPasskeyFallback = 'baolive.passkey.fallback';
   static const _kPaletteKey = 'baolive.palette';
+  static const _kLiveSwKey = 'baolive.sw_live';
   static const _kAlertSwKey = 'baolive.sw_alert';
   static const _kDiskSwKey = 'baolive.sw_disk';
   static const _kRoomsGridKey = 'baolive.rooms_grid';
@@ -70,6 +71,7 @@ class BaoLiveController extends ChangeNotifier {
   List<PlatformUser> _douyuUsers = const [];
   DiskSpaceInfo? _diskSpace;
 
+  bool _liveNotifyEnabled = true;
   bool _alertNotifyEnabled = true;
   bool _diskNotifyEnabled = true;
   bool _roomsGridMode = false;
@@ -90,8 +92,8 @@ class BaoLiveController extends ChangeNotifier {
   Timer? _clockTimer;
   BaoSseSubscription? _taskSse;
 
-  // State tracking for 4 key event notifications
-  final Set<String> _knownRecordingIds = <String>{};
+  // State tracking for key event notifications
+  final Set<String> _knownLiveIds = <String>{};
   final Set<String> _knownFailedTaskIds = <String>{};
   bool _notifiedLowDisk = false;
   bool _notifiedCookieExpiring = false;
@@ -119,6 +121,7 @@ class BaoLiveController extends ChangeNotifier {
   List<PlatformUser> get douyuUsers => _douyuUsers;
   DiskSpaceInfo? get diskSpace => _diskSpace;
 
+  bool get liveNotifyEnabled => _liveNotifyEnabled;
   bool get alertNotifyEnabled => _alertNotifyEnabled;
   bool get diskNotifyEnabled => _diskNotifyEnabled;
   bool get roomsGridMode => _roomsGridMode;
@@ -243,6 +246,7 @@ class BaoLiveController extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     _palette = BaoPaletteId.fromKey(_prefs?.getString(_kPaletteKey));
+    _liveNotifyEnabled = _prefs?.getBool(_kLiveSwKey) ?? true;
     _alertNotifyEnabled = _prefs?.getBool(_kAlertSwKey) ?? true;
     _diskNotifyEnabled = _prefs?.getBool(_kDiskSwKey) ?? true;
     _roomsGridMode = _prefs?.getBool(_kRoomsGridKey) ?? false;
@@ -356,6 +360,12 @@ class BaoLiveController extends ChangeNotifier {
 
   void toggleExpandedTask(String taskId) {
     _expandedTaskId = (_expandedTaskId == taskId) ? null : taskId;
+    notifyListeners();
+  }
+
+  void setLiveNotify(bool v) {
+    _liveNotifyEnabled = v;
+    _prefs?.setBool(_kLiveSwKey, v);
     notifyListeners();
   }
 
@@ -545,9 +555,11 @@ class BaoLiveController extends ChangeNotifier {
 
   void _evaluateKeyAlerts() {
     if (!_hasBaselineSnapshot) {
-      _knownRecordingIds
+      _knownLiveIds
         ..clear()
-        ..addAll(_recorders.where((r) => r.isRecording).map((r) => r.id));
+        ..addAll(
+          _recorders.where((r) => r.isRecording || r.living).map((r) => r.id),
+        );
       _knownFailedTaskIds
         ..clear()
         ..addAll(_tasks.where((t) => t.isError).map((t) => t.taskId));
@@ -555,25 +567,29 @@ class BaoLiveController extends ChangeNotifier {
       return;
     }
 
-    if (_alertNotifyEnabled) {
-      for (final r in _recorders) {
-        if (r.isRecording && !_knownRecordingIds.contains(r.id)) {
-          _knownRecordingIds.add(r.id);
-          if (r.liveStartNotification) {
-            NativeBridge.instance.showAlertNotification(
-              id: r.id.hashCode & 0x7FFFFFFF,
-              title: '${r.ownerName} 已开播并开始录制',
-              body: r.roomTitle.isNotEmpty
-                  ? r.roomTitle
-                  : '${r.platformLabel}直播录制中',
-              route: 'room:${r.id}',
-            );
-          }
-        } else if (!r.isRecording) {
-          _knownRecordingIds.remove(r.id);
+    for (final r in _recorders) {
+      final isNowLive = r.isRecording || r.living;
+      if (isNowLive && !_knownLiveIds.contains(r.id)) {
+        _knownLiveIds.add(r.id);
+        if (_liveNotifyEnabled) {
+          final body = r.roomTitle.isNotEmpty
+              ? (r.isRecording ? '${r.roomTitle} · 录制中' : r.roomTitle)
+              : (r.isRecording
+                    ? '${r.platformLabel} · 录制中'
+                    : '${r.platformLabel}直播中');
+          NativeBridge.instance.showAlertNotification(
+            id: r.id.hashCode & 0x7FFFFFFF,
+            title: '${r.ownerName} 开播了',
+            body: body,
+            route: 'room:${r.id}',
+          );
         }
+      } else if (!isNowLive) {
+        _knownLiveIds.remove(r.id);
       }
+    }
 
+    if (_alertNotifyEnabled) {
       for (final t in _tasks) {
         if (t.isError && !_knownFailedTaskIds.contains(t.taskId)) {
           _knownFailedTaskIds.add(t.taskId);

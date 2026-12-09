@@ -356,5 +356,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('尚未绑定斗鱼账号'), findsOneWidget);
     expect(find.text('刷新二维码'), findsOneWidget);
+
+    await tester.tap(find.text('关闭').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Notification sheet exposes 主播开播提醒 switch and persists toggles.
+    await tester.tap(find.text('通知提醒'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('主播开播提醒'), findsOneWidget);
+    expect(controller.liveNotifyEnabled, isTrue);
+    await tester.tap(find.text('主播开播提醒'));
+    await tester.pump();
+    expect(controller.liveNotifyEnabled, isFalse);
   });
 }
