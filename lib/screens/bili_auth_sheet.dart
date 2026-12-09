@@ -102,24 +102,19 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
       'bilibili://browser/?url=${Uri.encodeComponent(url)}',
     );
     var launched = false;
-    if (await canLaunchUrl(biliScheme)) {
+    try {
+      // Launch directly without gating on canLaunchUrl, which often returns
+      // false on Android 11+ ROMs even when Bilibili is installed.
       launched = await launchUrl(
         biliScheme,
         mode: LaunchMode.externalApplication,
       );
-    }
-    if (!launched) {
-      final webUri = Uri.tryParse(url);
-      if (webUri != null) {
-        launched = await launchUrl(
-          webUri,
-          mode: LaunchMode.externalApplication,
-        );
-      }
+    } catch (_) {
+      launched = false;
     }
     if (mounted) {
       setState(() {
-        _statusHint = launched ? '在 B站确认后返回即可' : '未安装 B站，已切换为扫码';
+        _statusHint = launched ? '在 B站确认后返回即可' : '未能唤起 B站，请扫码确认';
         if (!launched) _qrMode = true;
       });
     }
