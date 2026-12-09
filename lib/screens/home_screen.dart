@@ -37,9 +37,6 @@ class HomeScreen extends StatelessWidget {
 
     const maxHomeRooms = 6;
     final visibleRooms = sorted.take(maxHomeRooms).toList();
-    final hiddenCount = sorted.length > maxHomeRooms
-        ? sorted.length - maxHomeRooms
-        : 0;
     final sentinel = controller.sentinel;
 
     return ColoredBox(
@@ -423,28 +420,6 @@ class HomeScreen extends StatelessWidget {
                                     : const SizedBox.shrink(),
                               ),
                             ],
-                          ),
-                        ),
-                      if (hiddenCount > 0)
-                        InkWell(
-                          onTap: () => controller.setTab(1),
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 16),
-                            padding: const EdgeInsets.only(top: 13, bottom: 4),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                top: BorderSide(color: t.line, width: 1),
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '查看其余 $hiddenCount 路直播间 ›',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: t.ink2,
-                              ),
-                            ),
                           ),
                         ),
                     ],

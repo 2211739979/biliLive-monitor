@@ -559,15 +559,18 @@ class BaoLiveApiClient {
     throw const ApiEndpointException('无法获取 B站授权地址');
   }
 
-  Future<({String status, String? failReason})> pollBiliLogin(String id) async {
+  Future<({String status, String? failReason, String? message})> pollBiliLogin(
+    String id,
+  ) async {
     final data = await _request('GET', '/bili/login/poll', query: {'id': id});
     if (data is Map<String, dynamic>) {
       return (
         status: (data['status'] ?? 'scan').toString(),
         failReason: data['failReason']?.toString(),
+        message: data['res']?.toString(),
       );
     }
-    return (status: 'scan', failReason: null);
+    return (status: 'scan', failReason: null, message: null);
   }
 
   Future<void> cancelBiliLogin(String id) async {

@@ -570,6 +570,9 @@ class DanmuMessage {
 
   factory DanmuMessage.fromSseJson(Map<String, dynamic> json) {
     final type = (json['type'] ?? 'comment').toString();
+    if (type == 'error') {
+      return const DanmuMessage(user: '', text: '');
+    }
     final sender = json['sender'] is Map<String, dynamic>
         ? json['sender'] as Map<String, dynamic>
         : const <String, dynamic>{};

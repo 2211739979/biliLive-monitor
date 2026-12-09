@@ -86,6 +86,9 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
         } else if (res.status == 'error' &&
             (res.failReason?.isNotEmpty ?? false)) {
           setState(() => _statusHint = res.failReason);
+        } else if (res.status == 'scan' &&
+            (res.message?.contains('已扫码') ?? false)) {
+          setState(() => _statusHint = res.message);
         }
       } catch (_) {}
     });
