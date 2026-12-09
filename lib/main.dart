@@ -146,15 +146,18 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       );
     }
 
-    final body = switch (c.currentTab) {
-      0 => HomeScreen(controller: c, onOpenRoom: _openRoomDetail),
-      1 => RoomsScreen(controller: c, onOpenRoom: _openRoomDetail),
-      2 => QueueScreen(controller: c),
-      _ => MineScreen(
-        controller: c,
-        onOpenServerSwitch: () => setState(() => _switchingServer = true),
-      ),
-    };
+    final body = IndexedStack(
+      index: c.currentTab.clamp(0, 3),
+      children: [
+        HomeScreen(controller: c, onOpenRoom: _openRoomDetail),
+        RoomsScreen(controller: c, onOpenRoom: _openRoomDetail),
+        QueueScreen(controller: c),
+        MineScreen(
+          controller: c,
+          onOpenServerSwitch: () => setState(() => _switchingServer = true),
+        ),
+      ],
+    );
 
     // Wait for the first data load so the tour points at real rooms, even on
     // a slow remote server.

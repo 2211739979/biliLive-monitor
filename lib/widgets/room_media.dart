@@ -136,10 +136,13 @@ String hiResImageUrl(String url) {
   return u;
 }
 
-/// Reusable network image with graceful zero-broken-icon fallback.
-/// Tries the high-res variant first, falls back to the original URL, then to
-/// the painted placeholder.
-class _SafeRoomImage extends StatelessWidget {
+/// Remembers rewritten high-res URLs that failed (e.g. CDN-signed Douyin URLs
+/// that reject size rewrites) so rebuilds never retry them and flash fallback.
+final Set<String> _failedHiResUrls = <String>{};
+
+/// Reusable network image with graceful zero-broken-icon fallback and zero
+/// flicker on rebuilds / URL refreshes.
+class _SafeRoomImage extends StatefulWidget {
   const _SafeRoomImage({
     required this.url,
     required this.fallback,
@@ -150,29 +153,72 @@ class _SafeRoomImage extends StatelessWidget {
   final Widget fallback;
   final Alignment alignment;
 
-  Widget _net(String src, Widget onError) {
-    return Image.network(
-      src,
-      fit: BoxFit.cover,
-      alignment: alignment,
-      headers: kMediaHeaders,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.high,
-      errorBuilder: (_, __, ___) => onError,
-      frameBuilder: (context, child, frame, wasSync) {
-        if (wasSync || frame != null) return child;
-        return fallback;
-      },
-    );
+  @override
+  State<_SafeRoomImage> createState() => _SafeRoomImageState();
+}
+
+class _SafeRoomImageState extends State<_SafeRoomImage> {
+  bool _hasRenderedFrame = false;
+
+  String _effectiveUrl(String raw) {
+    final hi = hiResImageUrl(raw);
+    if (hi != raw && !_failedHiResUrls.contains(hi)) {
+      return hi;
+    }
+    return raw;
   }
 
   @override
   Widget build(BuildContext context) {
-    final u = url?.trim();
-    if (u == null || !u.startsWith('http')) return fallback;
-    final hi = hiResImageUrl(u);
-    if (hi == u) return _net(u, fallback);
-    return _net(hi, _net(u, fallback));
+    final raw = widget.url?.trim();
+    if (raw == null || !raw.startsWith('http')) return widget.fallback;
+    final src = _effectiveUrl(raw);
+    final isHiRes = src != raw;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!_hasRenderedFrame) widget.fallback,
+        Image.network(
+          src,
+          fit: BoxFit.cover,
+          alignment: widget.alignment,
+          headers: kMediaHeaders,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          frameBuilder: (context, child, frame, wasSync) {
+            if ((wasSync || frame != null) && !_hasRenderedFrame) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !_hasRenderedFrame) {
+                  setState(() => _hasRenderedFrame = true);
+                }
+              });
+            }
+            // Always return child so gaplessPlayback keeps the previous frame
+            // visible while any refreshed URL decodes (no flash to fallback).
+            return child;
+          },
+          errorBuilder: (_, __, ___) {
+            if (isHiRes) {
+              _failedHiResUrls.add(src);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) setState(() {});
+              });
+              return Image.network(
+                raw,
+                fit: BoxFit.cover,
+                alignment: widget.alignment,
+                headers: kMediaHeaders,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, __, ___) => widget.fallback,
+              );
+            }
+            return widget.fallback;
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -449,7 +495,7 @@ class RoomMonitorTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  visual,
+                  RepaintBoundary(child: visual),
                   Positioned(left: 7, top: 7, child: badge),
                   Positioned(
                     right: 7,
@@ -553,20 +599,22 @@ class RoomFadeStripRow extends StatelessWidget {
     }
 
     // Hardware ShaderMask: solid on the left, smooth dissolve into pure white on the right
-    final fadedMedia = ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => const LinearGradient(
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
-        colors: [
-          Color(0xFFFFFFFF),
-          Color(0xF2FFFFFF),
-          Color(0x80FFFFFF),
-          Color(0x00FFFFFF),
-        ],
-        stops: [0.0, 0.45, 0.74, 1.0],
-      ).createShader(bounds),
-      child: media,
+    final fadedMedia = RepaintBoundary(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0xF2FFFFFF),
+            Color(0x80FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: [0.0, 0.45, 0.74, 1.0],
+        ).createShader(bounds),
+        child: media,
+      ),
     );
 
     Widget rightWidget;
