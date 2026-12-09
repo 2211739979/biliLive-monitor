@@ -584,6 +584,41 @@ class BaoLiveApiClient {
     await _request('POST', '/douyu/user/update_auth', jsonBody: {'uid': uid});
   }
 
+  Future<({String id, String url})> startDouyuLogin() async {
+    final data = await _request('POST', '/douyu/login');
+    if (data is Map<String, dynamic>) {
+      return (
+        id: (data['id'] ?? '').toString(),
+        url: (data['url'] ?? '').toString(),
+      );
+    }
+    throw const ApiEndpointException('无法获取斗鱼扫码地址');
+  }
+
+  Future<({String status, String? failReason})> pollDouyuLogin(
+    String id,
+  ) async {
+    final data = await _request('GET', '/douyu/login/poll', query: {'id': id});
+    if (data is Map<String, dynamic>) {
+      return (
+        status: (data['status'] ?? 'scan').toString(),
+        failReason: data['failReason']?.toString(),
+      );
+    }
+    return (status: 'scan', failReason: null);
+  }
+
+  Future<void> cancelDouyuLogin(String id) async {
+    if (id.isEmpty) return;
+    try {
+      await _request('POST', '/douyu/login/cancel', jsonBody: {'id': id});
+    } catch (_) {}
+  }
+
+  Future<void> deleteDouyuUser(int uid) async {
+    await _request('POST', '/douyu/user/delete', jsonBody: {'uid': uid});
+  }
+
   Uri buildDanmaSseUri(String recorderId) {
     return Uri.parse(
       '$_baseUrl/sse/recorder/danma',

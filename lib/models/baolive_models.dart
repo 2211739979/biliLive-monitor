@@ -488,7 +488,7 @@ class PlatformUser {
       final base = updated > 100000000000
           ? updated.toInt()
           : (updated * 1000).toInt();
-      expMs = base + 30 * 24 * 3600 * 1000;
+      expMs = base + 60 * 24 * 3600 * 1000;
     }
     return PlatformUser(
       uid: (json['uid'] is num)

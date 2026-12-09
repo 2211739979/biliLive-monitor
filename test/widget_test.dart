@@ -1,5 +1,6 @@
 import 'package:baolive_mobile/main.dart';
 import 'package:baolive_mobile/models/baolive_models.dart';
+import 'package:baolive_mobile/screens/mine_screen.dart';
 import 'package:baolive_mobile/screens/room_detail_screen.dart';
 import 'package:baolive_mobile/services/api_client.dart';
 import 'package:baolive_mobile/services/baolive_controller.dart';
@@ -327,5 +328,33 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('确定停止录制「水弟日常」？'), findsNothing);
+  });
+
+  testWidgets('MineScreen opens Douyu QR auth sheet when unbound', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final controller = BaoLiveController();
+    await controller.init();
+    controller.debugSeed(recorders: const [], onboardingSeen: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: BaoTokens.ofPalette(BaoPaletteId.cloudMulti).toThemeData(),
+        home: Scaffold(
+          body: MineScreen(controller: controller, onOpenServerSwitch: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('斗鱼直播账号'), findsOneWidget);
+    expect(find.text('未绑定 ›'), findsOneWidget);
+    await tester.tap(find.text('斗鱼直播账号'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('尚未绑定斗鱼账号'), findsOneWidget);
+    expect(find.text('刷新二维码'), findsOneWidget);
   });
 }

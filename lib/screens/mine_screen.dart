@@ -8,6 +8,7 @@ import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
 import 'bili_auth_sheet.dart';
+import 'douyu_auth_sheet.dart';
 import 'update_sheet.dart';
 
 /// 1:1 Pure-White Flush Mine / Settings Screen (`④ 我的`).
@@ -252,39 +253,24 @@ class MineScreen extends StatelessWidget {
                       hasBorder: false,
                       trailing: Text(
                         douyuUser == null
-                            ? '未绑定'
+                            ? '未绑定 ›'
                             : (douyuDays != null
                                   ? (douyuExpiring
                                         ? '剩 ${douyuDays.clamp(0, 99)} 天 · 续期 ›'
-                                        : '有效 $douyuDays 天')
-                                  : douyuUser.name),
+                                        : '有效 $douyuDays 天 ›')
+                                  : '${douyuUser.name} ›'),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: douyuUser == null
-                              ? t.ink3
+                              ? t.blue
                               : (douyuExpiring ? t.amber : t.emerald),
                         ),
                       ),
-                      onTap: () async {
-                        if (douyuUser != null) {
-                          try {
-                            await controller.api.refreshDouyuUser(
-                              douyuUser.uid,
-                            );
-                            await controller.refreshAll(silent: true);
-                            if (context.mounted) {
-                              showFlushToast(context, '已刷新');
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              showFlushToast(context, e.toString());
-                            }
-                          }
-                        } else {
-                          showFlushToast(context, '当前未绑定斗鱼账号');
-                        }
-                      },
+                      onTap: () => openDouyuAuthSheet(
+                        context: context,
+                        controller: controller,
+                      ),
                     ),
 
                     // Section 2: Preferences & Alerts
