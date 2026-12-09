@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="assets/icon.png" width="84" height="84" alt="biliLive-monitor" />
+<img src="assets/icon.png" width="88" height="88" alt="biliLive-monitor" />
 
 # biliLive-monitor
-
-[biliLive-tools](https://github.com/renmu123/biliLive-tools) 的手机客户端，用来在手机上看录制状态、看直播、管投稿队列。支持 Android 和 iOS。
 
 [![Release](https://img.shields.io/github/v/release/2211739979/biliLive-monitor?color=2563EB&label=Release)](https://github.com/2211739979/biliLive-monitor/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/2211739979/biliLive-monitor/build-mobile.yml?label=CI)](https://github.com/2211739979/biliLive-monitor/actions)
 [![License](https://img.shields.io/github/license/2211739979/biliLive-monitor?color=64748B)](LICENSE)
+
+自建 [biliLive-tools](https://github.com/renmu123/biliLive-tools) 在手机浏览器里看录播和管任务不太顺手，所以用 Flutter 写了个手机客户端，连上自己的 `:18010` 后端就能随时看录制、看直播、管队列。
 
 </div>
 
@@ -16,25 +16,35 @@
   <img src="docs/screenshots/showcase-main.png" alt="biliLive-monitor 主界面" width="100%" />
 </p>
 
-## 能做什么
+## 支持平台
 
-- 查看所有直播间的录制状态，开播自动排前面，点开能直接看直播、弹幕和往期录播
-- 看直播支持全屏和后台纯音频听播，安卓支持系统画中画小窗
-- 在 B站、抖音、斗鱼、虎牙里分享链接，或复制链接切回 App 就能直接加房间
-- 查看转码和投稿队列，B站登录快过期时可直接唤起本机客户端续期
-- 同一 Wi-Fi 下自动发现局域网里的服务端，支持 App 内直接检查更新
+- [x] Android（提供直装 APK，支持应用内更新）
+- [x] iOS（提供未签名 IPA，需使用 AltStore / TrollStore / Sideloadly 自签安装）
+
+## 功能清单
+
+- [x] 多平台直播间监控（B站 / 抖音 / 斗鱼 / 虎牙）
+- [x] 首页 2×3 监控墙与录制页渐隐长条 / 宫格切换
+- [x] 实时直播观看、实时弹幕与往期录播回放
+- [x] 自适应横竖屏全屏、后台纯音频听播、安卓画中画小窗
+- [x] 系统分享 / 剪贴板链接快速添加直播间
+- [x] 转码、弹幕处理与 B站投稿队列管理
+- [x] B站客户端免扫码续期
+- [x] 局域网服务端自动发现
+- [x] 首次使用气泡引导
+- [x] 三套浅色配色（云雾 / 暖杏 / 薄荷）
+- [x] 应用内检查更新
+- [ ] 深色模式
 
 <p align="center">
-  <img src="docs/screenshots/showcase-themes.png" alt="登录页与配色" width="100%" />
+  <img src="docs/screenshots/showcase-themes.png" alt="登录页与三套配色" width="100%" />
 </p>
 
-<p align="center"><sub>自带云雾、暖杏、薄荷三套浅色配色</sub></p>
+## 下载与使用
 
-## 安装与使用
+前往 [Releases](https://github.com/2211739979/biliLive-monitor/releases/latest) 下载对应平台的安装包。
 
-去 [Releases](https://github.com/2211739979/biliLive-monitor/releases/latest) 下载最新版本：Android 装 `arm64.apk`；iOS 下载 `unsigned.ipa` 后用 AltStore、TrollStore 或 Sideloadly 自签。
-
-打开后填你自己的 `biliLive-tools` 后端地址（默认端口 `18010`，不是 `3000` 网页端）和访问密码（就是网页版登录密码，Docker 部署对应 `BILILIVE_TOOLS_PASSKEY`），连上就能用。
+首次打开填写你的 `biliLive-tools` 后端地址（默认端口 `18010`，非 `3000` 网页端）与访问密码（即网页版登录密码，Docker 部署对应 `BILILIVE_TOOLS_PASSKEY`）即可连接。
 
 ## 本地编译
 
@@ -47,4 +57,4 @@ flutter build apk --release --target-platform android-arm64 --split-per-abi
 
 ## 致谢
 
-后端基于 [renmu123/biliLive-tools](https://github.com/renmu123/biliLive-tools)，本项目使用 [MIT License](LICENSE) 开源。
+后端基于开源项目 [renmu123/biliLive-tools](https://github.com/renmu123/biliLive-tools)，本项目使用 [MIT License](LICENSE) 开源。
