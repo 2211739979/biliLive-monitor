@@ -39,13 +39,6 @@ class HomeScreen extends StatelessWidget {
     final visibleRooms = sorted.take(maxHomeRooms).toList();
     final sentinel = controller.sentinel;
 
-    // Pick up to 2 recent tasks for the bottom overview (active/error first,
-    // then newest completed).
-    final activeTasks = controller.tasks.where((t) => t.isActive).toList();
-    final doneTasks = controller.tasks.where((t) => !t.isActive).toList()
-      ..sort((a, b) => (b.startTimeMs ?? 0).compareTo(a.startTimeMs ?? 0));
-    final recentTasks = [...activeTasks, ...doneTasks].take(2).toList();
-
     return ColoredBox(
       color: t.headBg,
       child: Column(
@@ -209,419 +202,275 @@ class HomeScreen extends StatelessWidget {
                   top: Radius.circular(24),
                 ),
               ),
-              child: RefreshIndicator(
-                color: t.navActive,
-                backgroundColor: t.canvas,
-                onRefresh: () => controller.refreshAll(),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                  children: [
-                    // 4 Bare Duotone Line Icons directly on #FFFFFF
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Row(
-                        children: [
-                          _QuickBareAction(
-                            key: TourTargets.addAction,
-                            icon: BareIconKind.add,
-                            label: '添加',
-                            onTap: () async {
-                              await controller.checkClipboardForLiveUrl(
-                                forceOpenSheet: true,
-                              );
-                              if (!context.mounted) return;
-                              final clipUrl = controller
-                                  .consumePendingQuickAddUrl();
-                              await openQuickAddSheet(
-                                context: context,
-                                controller: controller,
-                                initialUrl: clipUrl,
-                              );
-                            },
-                          ),
-                          _QuickBareAction(
-                            icon: BareIconKind.retry,
-                            label: '重试',
-                            onTap: () async {
-                              final msg = await controller.retryAllFailed();
-                              if (context.mounted) showFlushToast(context, msg);
-                            },
-                          ),
-                          _QuickBareAction(
-                            icon: BareIconKind.check,
-                            label: '自检',
-                            onTap: () async {
-                              final msg = await controller.runSelfCheck();
-                              if (context.mounted) showFlushToast(context, msg);
-                            },
-                          ),
-                          _QuickBareAction(
-                            icon: BareIconKind.clean,
-                            label: '清理',
-                            onTap: () async {
-                              final msg = await controller
-                                  .cleanCompletedOutputs();
-                              if (context.mounted) showFlushToast(context, msg);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Adapt the 2×3 monitor wall tile height to the available
+                  // white-canvas viewport so tall phones fill cleanly with no
+                  // awkward bottom void, while staying balanced on short screens.
+                  final canvasW = constraints.maxWidth.isFinite
+                      ? constraints.maxWidth
+                      : MediaQuery.sizeOf(context).width;
+                  final canvasH = constraints.maxHeight.isFinite
+                      ? constraints.maxHeight
+                      : 580.0;
+                  final tileW = ((canvasW - 40 - 12) / 2).clamp(120.0, 260.0);
+                  final overhead = sentinel.isNormal ? 144.0 : 189.0;
+                  final availGridH = canvasH - overhead - 16.0;
+                  const rowGap = 18.0;
+                  const labelH = 29.0;
+                  final targetVisualH =
+                      (availGridH - (rowGap * 2) - (labelH * 3)) / 3;
+                  final tileAspectRatio = targetVisualH > 60
+                      ? (tileW / targetVisualH).clamp(1.18, 1.56)
+                      : 1.56;
 
-                    // Sentinel: hidden while everything is healthy, only
-                    // surfaces (orange) when a task fails, a cookie is about
-                    // to expire, or disk space runs low.
-                    if (sentinel.isNormal)
-                      const FlushHairline()
-                    else
-                      InkWell(
-                        onTap: () async {
-                          if (sentinel.failedTask != null &&
-                              sentinel.failedTask!.canRestart) {
-                            await controller.api.restartTask(
-                              sentinel.failedTask!.taskId,
-                            );
-                            await controller.refreshTasksOnly();
-                            if (context.mounted) {
-                              showFlushToast(context, '已触发断点续传');
-                            }
-                          } else if (sentinel.targetTab != null) {
-                            controller.setTab(sentinel.targetTab!);
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: t.line, width: 1),
-                              bottom: BorderSide(color: t.line, width: 1),
-                            ),
-                          ),
+                  return RefreshIndicator(
+                    color: t.navActive,
+                    backgroundColor: t.canvas,
+                    onRefresh: () => controller.refreshAll(),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                      children: [
+                        // 4 Bare Duotone Line Icons directly on #FFFFFF
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
                           child: Row(
                             children: [
-                              StatusDot(
-                                color: sentinel.isNormal ? t.emerald : t.orange,
+                              _QuickBareAction(
+                                key: TourTargets.addAction,
+                                icon: BareIconKind.add,
+                                label: '添加',
+                                onTap: () async {
+                                  await controller.checkClipboardForLiveUrl(
+                                    forceOpenSheet: true,
+                                  );
+                                  if (!context.mounted) return;
+                                  final clipUrl = controller
+                                      .consumePendingQuickAddUrl();
+                                  await openQuickAddSheet(
+                                    context: context,
+                                    controller: controller,
+                                    initialUrl: clipUrl,
+                                  );
+                                },
                               ),
-                              const SizedBox(width: 9),
+                              _QuickBareAction(
+                                icon: BareIconKind.retry,
+                                label: '重试',
+                                onTap: () async {
+                                  final msg = await controller.retryAllFailed();
+                                  if (context.mounted) {
+                                    showFlushToast(context, msg);
+                                  }
+                                },
+                              ),
+                              _QuickBareAction(
+                                icon: BareIconKind.check,
+                                label: '自检',
+                                onTap: () async {
+                                  final msg = await controller.runSelfCheck();
+                                  if (context.mounted) {
+                                    showFlushToast(context, msg);
+                                  }
+                                },
+                              ),
+                              _QuickBareAction(
+                                icon: BareIconKind.clean,
+                                label: '清理',
+                                onTap: () async {
+                                  final msg = await controller
+                                      .cleanCompletedOutputs();
+                                  if (context.mounted) {
+                                    showFlushToast(context, msg);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // Sentinel: hidden while everything is healthy, only
+                        // surfaces (orange) when a task fails, a cookie is about
+                        // to expire, or disk space runs low.
+                        if (sentinel.isNormal)
+                          const FlushHairline()
+                        else
+                          InkWell(
+                            onTap: () async {
+                              if (sentinel.failedTask != null &&
+                                  sentinel.failedTask!.canRestart) {
+                                await controller.api.restartTask(
+                                  sentinel.failedTask!.taskId,
+                                );
+                                await controller.refreshTasksOnly();
+                                if (context.mounted) {
+                                  showFlushToast(context, '已触发断点续传');
+                                }
+                              } else if (sentinel.targetTab != null) {
+                                controller.setTab(sentinel.targetTab!);
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(color: t.line, width: 1),
+                                  bottom: BorderSide(color: t.line, width: 1),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  StatusDot(
+                                    color: sentinel.isNormal
+                                        ? t.emerald
+                                        : t.orange,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Text(
+                                    '哨兵',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.ink1,
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 1,
+                                    height: 11,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                    ),
+                                    color: t.lineStrong,
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      sentinel.message,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: t.ink2,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    sentinel.actionLabel,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: sentinel.isNormal
+                                          ? t.emerald
+                                          : t.orange,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                        // Flush Section Header
+                        Padding(
+                          padding: const EdgeInsets.only(top: 18, bottom: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
                               Text(
-                                '哨兵',
+                                '直播间',
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
                                   color: t.ink1,
                                 ),
                               ),
-                              Container(
-                                width: 1,
-                                height: 11,
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                ),
-                                color: t.lineStrong,
-                              ),
-                              Expanded(
-                                child: Text(
-                                  sentinel.message,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: t.ink2,
+                              GestureDetector(
+                                onTap: () => controller.setTab(1),
+                                behavior: HitTestBehavior.opaque,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                    horizontal: 2,
+                                  ),
+                                  child: Text(
+                                    sorted.isNotEmpty
+                                        ? '全部 ${sorted.length} 路 ›'
+                                        : '全部 ›',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.blue,
+                                    ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                sentinel.actionLabel,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: sentinel.isNormal
-                                      ? t.emerald
-                                      : t.orange,
-                                ),
-                              ),
                             ],
                           ),
                         ),
-                      ),
 
-                    // Flush Section Header
-                    Padding(
-                      padding: const EdgeInsets.only(top: 18, bottom: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '直播间',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                              color: t.ink1,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => controller.setTab(1),
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 4,
-                                horizontal: 2,
-                              ),
+                        if (visibleRooms.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 38),
+                            child: Center(
                               child: Text(
-                                sorted.isNotEmpty
-                                    ? '全部 ${sorted.length} 路 ›'
-                                    : '全部 ›',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: t.blue,
-                                ),
+                                controller.isRefreshing ? '加载中…' : '还没有直播间',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12.5, color: t.ink3),
                               ),
                             ),
-                          ),
+                          )
+                        else ...[
+                          // 2-Column Frameless Monitor Wall (max 6 items = 2×3 grid)
+                          for (var row = 0; row < visibleRooms.length; row += 2)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                bottom: row + 2 < visibleRooms.length
+                                    ? rowGap
+                                    : 0,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: RoomMonitorTile(
+                                      key: row == 0
+                                          ? TourTargets.firstRoom
+                                          : null,
+                                      room: visibleRooms[row],
+                                      now: now,
+                                      aspectRatio: tileAspectRatio,
+                                      borderRadius: 12,
+                                      onTap: () =>
+                                          onOpenRoom(visibleRooms[row]),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: row + 1 < visibleRooms.length
+                                        ? RoomMonitorTile(
+                                            room: visibleRooms[row + 1],
+                                            now: now,
+                                            aspectRatio: tileAspectRatio,
+                                            borderRadius: 12,
+                                            onTap: () => onOpenRoom(
+                                              visibleRooms[row + 1],
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
-                      ),
+                      ],
                     ),
-
-                    if (visibleRooms.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 38),
-                        child: Center(
-                          child: Text(
-                            controller.isRefreshing ? '加载中…' : '还没有直播间',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12.5, color: t.ink3),
-                          ),
-                        ),
-                      )
-                    else ...[
-                      // 2-Column Frameless Monitor Wall (max 6 items = 2×3 grid)
-                      for (var row = 0; row < visibleRooms.length; row += 2)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            bottom: row + 2 < visibleRooms.length ? 16 : 0,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: RoomMonitorTile(
-                                  key: row == 0 ? TourTargets.firstRoom : null,
-                                  room: visibleRooms[row],
-                                  now: now,
-                                  onTap: () => onOpenRoom(visibleRooms[row]),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: row + 1 < visibleRooms.length
-                                    ? RoomMonitorTile(
-                                        room: visibleRooms[row + 1],
-                                        now: now,
-                                        onTap: () =>
-                                            onOpenRoom(visibleRooms[row + 1]),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-
-                    // Flush Recent Tasks Section (fills bottom whitespace & completes Home overview)
-                    const SizedBox(height: 22),
-                    const FlushHairline(),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16, bottom: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '最近任务',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                              color: t.ink1,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => controller.setTab(2),
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 4,
-                                horizontal: 2,
-                              ),
-                              child: Text(
-                                '全部 ›',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: t.blue,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (recentTasks.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        child: Text(
-                          '暂无任务',
-                          style: TextStyle(fontSize: 12.5, color: t.ink3),
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < recentTasks.length; i++)
-                        _HomeTaskRow(
-                          item: recentTasks[i],
-                          hasBorder: i < recentTasks.length - 1,
-                          onTap: () => controller.setTab(2),
-                        ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _HomeTaskRow extends StatelessWidget {
-  const _HomeTaskRow({
-    required this.item,
-    required this.hasBorder,
-    required this.onTap,
-  });
-
-  final QueueTaskItem item;
-  final bool hasBorder;
-  final VoidCallback onTap;
-
-  Color _accent(BaoTokens t) {
-    if (item.isError) return t.red;
-    if (item.isPaused) return t.amber;
-    if (item.isBiliUpload) return t.violet;
-    if (item.isEncoding) return t.blue;
-    return t.emerald;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = BaoTokens.of(context);
-    final accent = _accent(t);
-    final pct = item.effectiveProgress;
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: hasBorder
-                ? BorderSide(color: t.line, width: 1)
-                : BorderSide.none,
-          ),
-        ),
-        child: item.isActive
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (item.isError) ...[
-                        StatusDot(color: t.red, size: 6),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: t.ink1,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        item.isError
-                            ? '异常'
-                            : (item.isPaused
-                                  ? '暂停'
-                                  : (item.isPending
-                                        ? '排队'
-                                        : '${pct.round()}%')),
-                        style: numStyle(
-                          TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  ThinProgressBar(progress: pct / 100.0, color: accent),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.conciseSubtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: t.ink1,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          item.conciseSubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: numStyle(
-                            TextStyle(fontSize: 11.5, color: t.ink3),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    item.isBiliUpload ? '已投稿' : '已完成',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: t.emerald,
-                    ),
-                  ),
-                ],
-              ),
       ),
     );
   }

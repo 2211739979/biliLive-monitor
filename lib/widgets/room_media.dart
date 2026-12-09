@@ -302,11 +302,15 @@ class RoomMonitorTile extends StatelessWidget {
     required this.room,
     required this.now,
     required this.onTap,
+    this.aspectRatio = 16 / 9.5,
+    this.borderRadius = 10,
   });
 
   final RecorderItem room;
   final DateTime now;
   final VoidCallback onTap;
+  final double aspectRatio;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -329,52 +333,63 @@ class RoomMonitorTile extends StatelessWidget {
     } else {
       final p = _pastelForRoom(room);
       final hasAvatar = room.avatarUrl != null && room.avatarUrl!.isNotEmpty;
-      final circleAvatar = Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF181D27).withValues(alpha: 0.14),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.92),
-            width: 2.2,
-          ),
-        ),
-        child: ClipOval(
-          child: _SafeRoomImage(
-            url: room.avatarUrl,
-            fallback: _InitialAvatarFallback(room: room, fontSize: 19),
-          ),
-        ),
-      );
 
-      visual = Stack(
-        fit: StackFit.expand,
-        children: [
-          if (hasAvatar)
-            ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Opacity(
-                opacity: 0.45,
-                child: _SafeRoomImage(
-                  url: room.avatarUrl,
-                  fallback: ColoredBox(color: p.bg),
+      visual = LayoutBuilder(
+        builder: (context, constraints) {
+          final avatarSize = constraints.maxHeight.isFinite
+              ? (constraints.maxHeight * 0.50).clamp(52.0, 66.0)
+              : 52.0;
+          final circleAvatar = Container(
+            width: avatarSize,
+            height: avatarSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF181D27).withValues(alpha: 0.14),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.92),
+                width: 2.2,
+              ),
+            ),
+            child: ClipOval(
+              child: _SafeRoomImage(
+                url: room.avatarUrl,
+                fallback: _InitialAvatarFallback(
+                  room: room,
+                  fontSize: avatarSize * 0.36,
                 ),
               ),
-            )
-          else
-            ColoredBox(color: p.bg.withValues(alpha: 0.72)),
-          ColoredBox(
-            color: Colors.white.withValues(alpha: hasAvatar ? 0.34 : 0.15),
-          ),
-          Center(child: circleAvatar),
-        ],
+            ),
+          );
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (hasAvatar)
+                ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Opacity(
+                    opacity: 0.45,
+                    child: _SafeRoomImage(
+                      url: room.avatarUrl,
+                      fallback: ColoredBox(color: p.bg),
+                    ),
+                  ),
+                )
+              else
+                ColoredBox(color: p.bg.withValues(alpha: 0.72)),
+              ColoredBox(
+                color: Colors.white.withValues(alpha: hasAvatar ? 0.34 : 0.15),
+              ),
+              Center(child: circleAvatar),
+            ],
+          );
+        },
       );
 
       if (isPaused) {
@@ -489,9 +504,9 @@ class RoomMonitorTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AspectRatio(
-            aspectRatio: 16 / 9.5,
+            aspectRatio: aspectRatio,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(borderRadius),
               child: Stack(
                 fit: StackFit.expand,
                 children: [

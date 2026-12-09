@@ -372,34 +372,54 @@ void main() {
     expect(controller.liveNotifyEnabled, isFalse);
   });
 
-  testWidgets('HomeScreen renders recent tasks overview at bottom', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
-    FlutterSecureStorage.setMockInitialValues({});
-    final c = BaoLiveController();
-    await c.init();
-    c.debugSeed(
-      onboardingSeen: true,
-      recorders: const [],
-      tasks: [
-        QueueTaskItem(
-          taskId: 't1',
-          name: '压制弹幕视频',
-          type: 'ffmpeg',
-          status: 'running',
-          progress: 55,
-          durationMs: 60000,
-          actions: const ['pause', 'kill'],
+  testWidgets(
+    'HomeScreen adapts 2x3 monitor tiles cleanly on tall screens without extra sections',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      final c = BaoLiveController();
+      await c.init();
+      c.debugSeed(
+        onboardingSeen: true,
+        recorders: List.generate(
+          7,
+          (i) => RecorderItem(
+            id: 'r$i',
+            channelId: '${1000 + i}',
+            channelUrl: 'https://live.douyin.com/${1000 + i}',
+            providerId: 'DouYin',
+            ownerName: '主播$i',
+            roomTitle: '',
+            living: false,
+            state: 'idle',
+            disableAutoCheck: false,
+            tempStopIntervalCheck: false,
+            onlyAudio: false,
+            sendToWebhook: false,
+            liveStartNotification: true,
+          ),
         ),
-      ],
-    );
+      );
 
-    await tester.pumpWidget(BaoLiveApp(controller: c));
-    await tester.pump();
+      await tester.pumpWidget(BaoLiveApp(controller: c));
+      await tester.pump();
 
-    expect(find.text('最近任务'), findsOneWidget);
-    expect(find.text('压制弹幕视频'), findsOneWidget);
-    expect(find.text('55%'), findsOneWidget);
-  });
+      expect(find.text('最近任务'), findsNothing);
+      expect(find.text('全部 7 路 ›'), findsOneWidget);
+      final tiles = tester.widgetList<RoomMonitorTile>(
+        find.byType(RoomMonitorTile),
+      );
+      expect(tiles.length, 6);
+      // On a tall 412x915 phone, tiles grow taller than 16:9.5 (~1.68) to fill cleanly.
+      expect(tiles.first.aspectRatio, lessThan(1.56));
+      expect(tiles.first.aspectRatio, greaterThanOrEqualTo(1.18));
+    },
+  );
 }
