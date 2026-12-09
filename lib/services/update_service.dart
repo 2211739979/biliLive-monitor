@@ -6,8 +6,8 @@ import '../models/baolive_models.dart';
 import 'native_bridge.dart';
 
 /// Current compiled app version (kept in sync with `pubspec.yaml`).
-const String kAppVersion = '1.0.5';
-const String kAppBuildNumber = '9';
+const String kAppVersion = '1.0.6';
+const String kAppBuildNumber = '10';
 
 /// Public GitHub repository slug hosting Releases for in-app updates.
 const String kUpdateRepo = '2211739979/biliLive-monitor';
