@@ -39,6 +39,13 @@ class HomeScreen extends StatelessWidget {
     final visibleRooms = sorted.take(maxHomeRooms).toList();
     final sentinel = controller.sentinel;
 
+    // Pick up to 2 recent tasks for the bottom overview (active/error first,
+    // then newest completed).
+    final activeTasks = controller.tasks.where((t) => t.isActive).toList();
+    final doneTasks = controller.tasks.where((t) => !t.isActive).toList()
+      ..sort((a, b) => (b.startTimeMs ?? 0).compareTo(a.startTimeMs ?? 0));
+    final recentTasks = [...activeTasks, ...doneTasks].take(2).toList();
+
     return ColoredBox(
       color: t.headBg,
       child: Column(
@@ -423,12 +430,198 @@ class HomeScreen extends StatelessWidget {
                           ),
                         ),
                     ],
+
+                    // Flush Recent Tasks Section (fills bottom whitespace & completes Home overview)
+                    const SizedBox(height: 22),
+                    const FlushHairline(),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16, bottom: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '最近任务',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: t.ink1,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => controller.setTab(2),
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 4,
+                                horizontal: 2,
+                              ),
+                              child: Text(
+                                '全部 ›',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.blue,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (recentTasks.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        child: Text(
+                          '暂无任务',
+                          style: TextStyle(fontSize: 12.5, color: t.ink3),
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < recentTasks.length; i++)
+                        _HomeTaskRow(
+                          item: recentTasks[i],
+                          hasBorder: i < recentTasks.length - 1,
+                          onTap: () => controller.setTab(2),
+                        ),
                   ],
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeTaskRow extends StatelessWidget {
+  const _HomeTaskRow({
+    required this.item,
+    required this.hasBorder,
+    required this.onTap,
+  });
+
+  final QueueTaskItem item;
+  final bool hasBorder;
+  final VoidCallback onTap;
+
+  Color _accent(BaoTokens t) {
+    if (item.isError) return t.red;
+    if (item.isPaused) return t.amber;
+    if (item.isBiliUpload) return t.violet;
+    if (item.isEncoding) return t.blue;
+    return t.emerald;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
+    final accent = _accent(t);
+    final pct = item.effectiveProgress;
+
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: hasBorder
+                ? BorderSide(color: t.line, width: 1)
+                : BorderSide.none,
+          ),
+        ),
+        child: item.isActive
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (item.isError) ...[
+                        StatusDot(color: t.red, size: 6),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: t.ink1,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        item.isError
+                            ? '异常'
+                            : (item.isPaused
+                                  ? '暂停'
+                                  : (item.isPending
+                                        ? '排队'
+                                        : '${pct.round()}%')),
+                        style: numStyle(
+                          TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  ThinProgressBar(progress: pct / 100.0, color: accent),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.conciseSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: t.ink1,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.conciseSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: numStyle(
+                            TextStyle(fontSize: 11.5, color: t.ink3),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    item.isBiliUpload ? '已投稿' : '已完成',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: t.emerald,
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

@@ -371,4 +371,35 @@ void main() {
     await tester.pump();
     expect(controller.liveNotifyEnabled, isFalse);
   });
+
+  testWidgets('HomeScreen renders recent tasks overview at bottom', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+    FlutterSecureStorage.setMockInitialValues({});
+    final c = BaoLiveController();
+    await c.init();
+    c.debugSeed(
+      onboardingSeen: true,
+      recorders: const [],
+      tasks: [
+        QueueTaskItem(
+          taskId: 't1',
+          name: '压制弹幕视频',
+          type: 'ffmpeg',
+          status: 'running',
+          progress: 55,
+          durationMs: 60000,
+          actions: const ['pause', 'kill'],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(BaoLiveApp(controller: c));
+    await tester.pump();
+
+    expect(find.text('最近任务'), findsOneWidget);
+    expect(find.text('压制弹幕视频'), findsOneWidget);
+    expect(find.text('55%'), findsOneWidget);
+  });
 }
