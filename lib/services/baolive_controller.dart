@@ -94,7 +94,17 @@ class BaoLiveController extends ChangeNotifier {
 
   // State tracking for key event notifications
   final Set<String> _knownLiveIds = <String>{};
+  final Set<String> _mutedLiveRoomIds = <String>{};
   final Set<String> _knownFailedTaskIds = <String>{};
+
+  void setRoomLiveNotifyCached(String roomId, bool enabled) {
+    if (enabled) {
+      _mutedLiveRoomIds.remove(roomId);
+    } else {
+      _mutedLiveRoomIds.add(roomId);
+    }
+  }
+
   bool _notifiedLowDisk = false;
   bool _notifiedCookieExpiring = false;
   bool _hasBaselineSnapshot = false;
@@ -571,7 +581,7 @@ class BaoLiveController extends ChangeNotifier {
       final isNowLive = r.isRecording || r.living;
       if (isNowLive && !_knownLiveIds.contains(r.id)) {
         _knownLiveIds.add(r.id);
-        if (_liveNotifyEnabled) {
+        if (_liveNotifyEnabled && !_mutedLiveRoomIds.contains(r.id)) {
           final body = r.roomTitle.isNotEmpty
               ? (r.isRecording ? '${r.roomTitle} · 录制中' : r.roomTitle)
               : (r.isRecording

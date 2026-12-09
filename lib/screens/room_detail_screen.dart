@@ -1621,6 +1621,7 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   late bool _autoRec;
   late bool _onlyAudio;
   late bool _notify;
+  bool _loadingConfig = true;
   bool _saving = false;
 
   @override
@@ -1629,6 +1630,33 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
     _autoRec = !widget.room.disableAutoCheck;
     _onlyAudio = widget.room.onlyAudio;
     _notify = widget.room.liveStartNotification;
+    unawaited(_loadRealConfig());
+  }
+
+  /// `/recorder/list` omits `liveStartNotification`, so fetch the full room
+  /// config from `GET /recorder/:id` to show the true saved switch states.
+  Future<void> _loadRealConfig() async {
+    try {
+      final cfg = await widget.controller.api.getRecorderConfig(widget.room.id);
+      if (!mounted) return;
+      if (cfg.isNotEmpty) {
+        final liveNotify = cfg['liveStartNotification'] == true;
+        widget.controller.setRoomLiveNotifyCached(widget.room.id, liveNotify);
+        setState(() {
+          if (cfg.containsKey('disableAutoCheck')) {
+            _autoRec = cfg['disableAutoCheck'] != true;
+          }
+          if (cfg.containsKey('onlyAudio')) {
+            _onlyAudio = cfg['onlyAudio'] == true;
+          }
+          _notify = liveNotify;
+        });
+      }
+    } catch (_) {
+      // Keep list-derived values if offline.
+    } finally {
+      if (mounted) setState(() => _loadingConfig = false);
+    }
   }
 
   Future<void> _applyPatch({
@@ -1636,6 +1664,10 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
     bool? onlyAudio,
     bool? notify,
   }) async {
+    if (_loadingConfig || _saving) return;
+    final prevAuto = _autoRec;
+    final prevAudio = _onlyAudio;
+    final prevNotify = _notify;
     setState(() {
       if (autoRec != null) _autoRec = autoRec;
       if (onlyAudio != null) _onlyAudio = onlyAudio;
@@ -1649,9 +1681,17 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
         onlyAudio: _onlyAudio,
         notifyEnabled: _notify,
       );
+      widget.controller.setRoomLiveNotifyCached(widget.room.id, _notify);
       await widget.controller.refreshAll(silent: true);
     } catch (e) {
-      if (mounted) showFlushToast(context, e.toString());
+      if (mounted) {
+        setState(() {
+          _autoRec = prevAuto;
+          _onlyAudio = prevAudio;
+          _notify = prevNotify;
+        });
+        showFlushToast(context, e.toString());
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1681,7 +1721,7 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
             GestureDetector(
               onTap: _saving ? null : () => Navigator.of(context).pop(),
               child: Text(
-                _saving ? '保存中…' : '完成',
+                _saving ? '保存中…' : (_loadingConfig ? '读取中…' : '完成'),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
