@@ -8,6 +8,7 @@ import 'screens/queue_screen.dart';
 import 'screens/room_detail_screen.dart';
 import 'screens/rooms_screen.dart';
 import 'screens/quick_add_sheet.dart';
+import 'screens/update_sheet.dart';
 import 'services/baolive_controller.dart';
 import 'theme/flush_theme.dart';
 import 'widgets/bare_icons.dart';
@@ -55,12 +56,15 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
     with WidgetsBindingObserver {
   bool _switchingServer = false;
   bool _quickAddDialogShowing = false;
+  bool _updateDialogShowing = false;
+  String? _autoPromptedVersion;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerEvent);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onControllerEvent());
   }
 
   @override
@@ -77,6 +81,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       widget.controller.refreshAll(silent: true);
       // Sense clipboard for copied live stream links automatically on resume
       widget.controller.checkClipboardForLiveUrl();
+      widget.controller.checkAppUpdateIfStale();
     }
   }
 
@@ -116,6 +121,40 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
         }
       }
     }
+
+    // 3. Auto-prompt when a newer app release is detected (after onboarding,
+    //    never over another modal, and once per version unless manually checked).
+    _maybePromptUpdate();
+  }
+
+  void _maybePromptUpdate() {
+    if (!mounted || _switchingServer) return;
+    final c = widget.controller;
+    if (!c.isAuthenticated || !c.onboardingSeen) return;
+    if (_quickAddDialogShowing || _updateDialogShowing) return;
+
+    final rel = c.pendingUpdatePrompt;
+    if (rel == null || _autoPromptedVersion == rel.version) return;
+
+    _autoPromptedVersion = rel.version;
+    _updateDialogShowing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          !widget.controller.isAuthenticated ||
+          _switchingServer ||
+          !widget.controller.onboardingSeen) {
+        _updateDialogShowing = false;
+        _autoPromptedVersion = null;
+        return;
+      }
+      await openUpdateSheet(
+        context: context,
+        controller: widget.controller,
+        preloaded: rel,
+        isAutoPrompt: true,
+      );
+      _updateDialogShowing = false;
+    });
   }
 
   void _openRoomDetail(RecorderItem room) {
@@ -209,7 +248,7 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
                   active: c.currentTab == 3,
                   icon: BareIconKind.tabMine,
                   activeIcon: BareIconKind.tabMineActive,
-                  showAlertDot: c.hasAccountWarning,
+                  showAlertDot: c.hasAccountWarning || c.hasAppUpdate,
                   onTap: () => c.setTab(3),
                 ),
               ],

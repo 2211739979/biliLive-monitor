@@ -422,4 +422,42 @@ void main() {
       expect(tiles.first.aspectRatio, greaterThanOrEqualTo(1.18));
     },
   );
+
+  testWidgets(
+    'Auto update prompt pops up after onboarding and remembers cancel per version',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      final c = BaoLiveController();
+      await c.init();
+      c.debugSeed(
+        onboardingSeen: true,
+        recorders: const [],
+        availableUpdate: const AppReleaseInfo(
+          version: '1.9.0',
+          releaseNotes: '新增自动更新提醒',
+          htmlUrl: 'https://github.com/2211739979/biliLive-monitor/releases',
+          apkDownloadUrl: 'https://example.com/app.apk',
+          apkSizeBytes: 18 * 1024 * 1024,
+        ),
+      );
+
+      await tester.pumpWidget(BaoLiveApp(controller: c));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('发现新版本 v1.9.0'), findsOneWidget);
+      expect(find.text('取消'), findsOneWidget);
+      expect(find.text('立即更新'), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('发现新版本 v1.9.0'), findsNothing);
+      expect(c.dismissedUpdateVersion, '1.9.0');
+      expect(c.pendingUpdatePrompt, isNull);
+    },
+  );
 }

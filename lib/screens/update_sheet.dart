@@ -10,16 +10,25 @@ import '../theme/flush_theme.dart';
 import '../widgets/flush_primitives.dart';
 
 /// Pure-white zero-card, zero-capsule, zero-symbol in-app update sheet.
+/// When [isAutoPrompt] is true, cancelling or dismissing remembers the version
+/// so the user isn't nagged again until a newer release ships.
 Future<void> openUpdateSheet({
   required BuildContext context,
   required BaoLiveController controller,
   AppReleaseInfo? preloaded,
-}) {
-  return showFlushBottomSheet<void>(
+  bool isAutoPrompt = false,
+}) async {
+  final started = await showFlushBottomSheet<bool>(
     context: context,
     builder: (ctx) =>
         _UpdateSheetBody(controller: controller, preloaded: preloaded),
   );
+  if (isAutoPrompt && started != true) {
+    final ver = preloaded?.version ?? controller.availableUpdate?.version;
+    if (ver != null && ver.isNotEmpty) {
+      await controller.dismissUpdatePrompt(ver);
+    }
+  }
 }
 
 class _UpdateSheetBody extends StatefulWidget {
@@ -75,7 +84,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       if (uri != null) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
       return;
     }
 
@@ -101,7 +110,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       final ok = await NativeBridge.instance.installApk(apkPath);
       if (!mounted) return;
       if (ok) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(true);
       } else {
         setState(() {
           _downloading = false;
@@ -244,9 +253,11 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
 
           // Pure-text hairline action row (ZERO capsule buttons, ZERO symbols!)
           FlushTwoActionRow(
-            leftLabel: '暂不更新',
+            leftLabel: '取消',
             leftColor: t.ink2,
-            onLeftTap: _downloading ? null : () => Navigator.of(context).pop(),
+            onLeftTap: _downloading
+                ? null
+                : () => Navigator.of(context).pop(false),
             rightLabel: _downloading ? '下载中…' : '立即更新',
             onRightTap: _downloading ? null : _startUpdate,
             topBorder: true,

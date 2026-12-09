@@ -56,6 +56,7 @@ class BaoLiveController extends ChangeNotifier {
   static const _kHapticsKey = 'baolive.haptics';
   static const _kOnboardKey = 'baolive.onboarding_seen';
   static const _kLastClipKey = 'baolive.last_clip_url';
+  static const _kDismissedUpdateKey = 'baolive.dismissed_update_version';
 
   bool _booting = true;
   bool _authenticated = false;
@@ -77,6 +78,8 @@ class BaoLiveController extends ChangeNotifier {
   bool _roomsGridMode = false;
   bool _hapticsEnabled = true;
   bool _onboardingSeen = true;
+  String _dismissedUpdateVersion = '';
+  DateTime? _lastUpdateCheckAt;
 
   int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:我的
   String _roomFilter = 'all'; // 'all' | 'rec' | 'idle'
@@ -159,11 +162,13 @@ class BaoLiveController extends ChangeNotifier {
     int latencyMs = 38,
     bool loaded = true,
     bool? onboardingSeen,
+    AppReleaseInfo? availableUpdate,
   }) {
     _booting = false;
     _authenticated = true;
     _loadedOnce = loaded;
     if (onboardingSeen != null) _onboardingSeen = onboardingSeen;
+    if (availableUpdate != null) _availableUpdate = availableUpdate;
     _recorders = recorders;
     _tasks = tasks;
     _biliUsers = biliUsers;
@@ -188,6 +193,16 @@ class BaoLiveController extends ChangeNotifier {
   String? get pendingQuickAddUrl => _pendingQuickAddUrl;
   String? get pendingRouteRoomId => _pendingRouteRoomId;
   AppReleaseInfo? get availableUpdate => _availableUpdate;
+  bool get hasAppUpdate => _availableUpdate != null;
+  String get dismissedUpdateVersion => _dismissedUpdateVersion;
+
+  /// Newer release that should auto-prompt the user (null if already dismissed).
+  AppReleaseInfo? get pendingUpdatePrompt {
+    final rel = _availableUpdate;
+    if (rel == null) return null;
+    if (rel.version == _dismissedUpdateVersion) return null;
+    return rel;
+  }
 
   int get recordingCount => _recorders.where((r) => r.isRecording).length;
   int get activeQueueCount => _tasks.where((t) => t.isActive).length;
@@ -195,8 +210,7 @@ class BaoLiveController extends ChangeNotifier {
   bool get hasAccountWarning {
     final now = DateTime.now();
     return _biliUsers.any((u) => u.isExpiringSoon(now)) ||
-        _douyuUsers.any((u) => u.isExpiringSoon(now)) ||
-        _availableUpdate != null;
+        _douyuUsers.any((u) => u.isExpiringSoon(now));
   }
 
   /// Reclaimable bytes from completed FFmpeg / burn output tasks.
@@ -262,6 +276,7 @@ class BaoLiveController extends ChangeNotifier {
     _roomsGridMode = _prefs?.getBool(_kRoomsGridKey) ?? false;
     _hapticsEnabled = _prefs?.getBool(_kHapticsKey) ?? true;
     _onboardingSeen = _prefs?.getBool(_kOnboardKey) ?? false;
+    _dismissedUpdateVersion = _prefs?.getString(_kDismissedUpdateKey) ?? '';
 
     final savedHost = _prefs?.getString(_kHostKey) ?? '';
     String savedKey = '';
@@ -307,6 +322,7 @@ class BaoLiveController extends ChangeNotifier {
   }
 
   Future<AppReleaseInfo?> checkAppUpdate({bool silent = false}) async {
+    _lastUpdateCheckAt = DateTime.now();
     try {
       final newer = await updater.checkForNewerRelease();
       _availableUpdate = newer;
@@ -316,6 +332,23 @@ class BaoLiveController extends ChangeNotifier {
       if (!silent) rethrow;
       return null;
     }
+  }
+
+  Future<void> checkAppUpdateIfStale({
+    Duration minInterval = const Duration(hours: 3),
+  }) async {
+    final last = _lastUpdateCheckAt;
+    if (last != null && DateTime.now().difference(last) < minInterval) {
+      return;
+    }
+    await checkAppUpdate(silent: true);
+  }
+
+  Future<void> dismissUpdatePrompt(String version) async {
+    if (_dismissedUpdateVersion == version) return;
+    _dismissedUpdateVersion = version;
+    await _prefs?.setString(_kDismissedUpdateKey, version);
+    notifyListeners();
   }
 
   void triggerHaptic() {
