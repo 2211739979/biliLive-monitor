@@ -39,8 +39,11 @@ class LanDiscovery {
 
     final out = StreamController<LanServer>();
     final seen = <String>{};
+    var cancelled = false;
+    out.onCancel = () => cancelled = true;
 
     Future<void> probe(String ip) async {
+      if (cancelled || out.isClosed) return;
       Socket? sock;
       try {
         sock = await Socket.connect(ip, port, timeout: connectTimeout);
@@ -49,8 +52,12 @@ class LanDiscovery {
       } finally {
         sock?.destroy();
       }
+      if (cancelled || out.isClosed) return;
       final server = await _confirm(ip);
-      if (server != null && seen.add(server.host) && !out.isClosed) {
+      if (server != null &&
+          seen.add(server.host) &&
+          !cancelled &&
+          !out.isClosed) {
         out.add(server);
       }
     }
@@ -61,10 +68,11 @@ class LanDiscovery {
           for (var i = 1; i < 255; i++) '$p.$i',
       ];
       for (var i = 0; i < targets.length; i += concurrency) {
+        if (cancelled || out.isClosed) break;
         final end = (i + concurrency).clamp(0, targets.length);
         await Future.wait(targets.sublist(i, end).map(probe));
       }
-      await out.close();
+      if (!out.isClosed) await out.close();
     }();
 
     yield* out.stream;

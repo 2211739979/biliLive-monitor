@@ -97,7 +97,10 @@ class BaoLiveApiClient {
       req.headers.set('Authorization', key);
       req.headers.set('Accept', 'application/json, text/plain, */*');
       final res = await req.close().timeout(const Duration(seconds: 8));
-      final body = await res.transform(utf8.decoder).join();
+      final body = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 8));
       sw.stop();
 
       if (res.statusCode == 401 || res.statusCode == 403) {
@@ -159,7 +162,10 @@ class BaoLiveApiClient {
     }
 
     final res = await req.close().timeout(const Duration(seconds: 12));
-    final text = await res.transform(utf8.decoder).join();
+    final text = await res
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 12));
 
     if (res.statusCode == 401 || res.statusCode == 403) {
       if (!suppressAuthRedirect) onUnauthorized?.call();
