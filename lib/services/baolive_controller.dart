@@ -49,6 +49,7 @@ class BaoLiveController extends ChangeNotifier {
   static const _kHostKey = 'baolive.host';
   static const _kPasskeyFallback = 'baolive.passkey.fallback';
   static const _kPaletteKey = 'baolive.palette';
+  static const _kAppearanceKey = 'baolive.appearance';
   static const _kLiveSwKey = 'baolive.sw_live';
   static const _kAlertSwKey = 'baolive.sw_alert';
   static const _kDiskSwKey = 'baolive.sw_disk';
@@ -64,6 +65,7 @@ class BaoLiveController extends ChangeNotifier {
   bool _inForeground = true;
   bool _refreshing = false;
   BaoPaletteId _palette = BaoPaletteId.cloudMulti;
+  BaoAppearanceMode _appearance = BaoAppearanceMode.system;
 
   String _serverVersion = '';
   int _latencyMs = 0;
@@ -126,6 +128,7 @@ class BaoLiveController extends ChangeNotifier {
   bool get serverOnline => _serverOnline;
   bool get isRefreshing => _refreshing;
   BaoPaletteId get palette => _palette;
+  BaoAppearanceMode get appearance => _appearance;
   String get serverHost => api.baseUrl;
   String get savedPasskey => api.passkey;
   String get serverVersion => _serverVersion;
@@ -275,6 +278,7 @@ class BaoLiveController extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     _palette = BaoPaletteId.fromKey(_prefs?.getString(_kPaletteKey));
+    _appearance = BaoAppearanceMode.fromKey(_prefs?.getString(_kAppearanceKey));
     _liveNotifyEnabled = _prefs?.getBool(_kLiveSwKey) ?? true;
     _alertNotifyEnabled = _prefs?.getBool(_kAlertSwKey) ?? true;
     _diskNotifyEnabled = _prefs?.getBool(_kDiskSwKey) ?? true;
@@ -372,6 +376,14 @@ class BaoLiveController extends ChangeNotifier {
     if (_palette == next) return;
     _palette = next;
     _prefs?.setString(_kPaletteKey, _palette.key);
+    triggerHaptic();
+    notifyListeners();
+  }
+
+  void setAppearance(BaoAppearanceMode next) {
+    if (_appearance == next) return;
+    _appearance = next;
+    _prefs?.setString(_kAppearanceKey, _appearance.key);
     triggerHaptic();
     notifyListeners();
   }

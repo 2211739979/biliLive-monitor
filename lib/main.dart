@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'models/baolive_models.dart';
 import 'screens/home_screen.dart';
@@ -36,6 +37,8 @@ class BaoLiveApp extends StatelessWidget {
           title: 'biliLive 监控',
           debugShowCheckedModeBanner: false,
           theme: tokens.toThemeData(),
+          darkTheme: BaoTokens.dark.toThemeData(),
+          themeMode: controller.appearance.toThemeMode(),
           home: BaoLiveRootShell(controller: controller),
         );
       },
@@ -176,16 +179,22 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
     final t = BaoTokens.of(context);
 
     if (c.isBooting) {
-      return Scaffold(backgroundColor: t.canvas, body: const SizedBox.expand());
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: t.systemOverlayStyle,
+        child: Scaffold(backgroundColor: t.canvas, body: const SizedBox.expand()),
+      );
     }
 
     if (!c.isAuthenticated || _switchingServer) {
-      return LoginScreen(
-        controller: c,
-        isSwitching: _switchingServer && c.isAuthenticated,
-        onCancelSwitch: () {
-          if (mounted) setState(() => _switchingServer = false);
-        },
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: t.systemOverlayStyle,
+        child: LoginScreen(
+          controller: c,
+          isSwitching: _switchingServer && c.isAuthenticated,
+          onCancelSwitch: () {
+            if (mounted) setState(() => _switchingServer = false);
+          },
+        ),
       );
     }
 
@@ -262,17 +271,23 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       ),
     );
 
-    if (!showTour) return scaffold;
-    return Stack(
-      children: [
-        scaffold,
-        CoachTour(
-          key: ValueKey('tour-${c.tourRun}'),
-          steps: kHomeTourSteps,
-          startDelay: const Duration(milliseconds: 400),
-          onFinish: c.markOnboardingSeen,
-        ),
-      ],
+    final Widget root = showTour
+        ? Stack(
+            children: [
+              scaffold,
+              CoachTour(
+                key: ValueKey('tour-${c.tourRun}'),
+                steps: kHomeTourSteps,
+                startDelay: const Duration(milliseconds: 400),
+                onFinish: c.markOnboardingSeen,
+              ),
+            ],
+          )
+        : scaffold;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: t.systemOverlayStyle,
+      child: root,
     );
   }
 }

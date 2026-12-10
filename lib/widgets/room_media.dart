@@ -235,11 +235,12 @@ class _InitialAvatarFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = BaoTokens.of(context);
     final p = _pastelForRoom(room);
     return Container(
       alignment: circle ? Alignment.center : const Alignment(-0.36, 0),
       decoration: BoxDecoration(
-        color: p.bg,
+        color: t.isDark ? const Color(0xFF26262A) : p.bg,
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
       ),
       child: Text(
@@ -247,7 +248,7 @@ class _InitialAvatarFallback extends StatelessWidget {
         style: TextStyle(
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
-          color: p.fg,
+          color: t.isDark ? t.ink1 : p.fg,
           height: 1,
         ),
       ),
@@ -352,7 +353,9 @@ class RoomMonitorTile extends StatelessWidget {
                 ),
               ],
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.92),
+                color: t.isDark
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : Colors.white.withValues(alpha: 0.92),
                 width: 2.2,
               ),
             ),
@@ -374,17 +377,25 @@ class RoomMonitorTile extends StatelessWidget {
                 ImageFiltered(
                   imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Opacity(
-                    opacity: 0.45,
+                    opacity: t.isDark ? 0.35 : 0.45,
                     child: _SafeRoomImage(
                       url: room.avatarUrl,
-                      fallback: ColoredBox(color: p.bg),
+                      fallback: ColoredBox(
+                        color: t.isDark ? const Color(0xFF222226) : p.bg,
+                      ),
                     ),
                   ),
                 )
               else
-                ColoredBox(color: p.bg.withValues(alpha: 0.72)),
+                ColoredBox(
+                  color: t.isDark
+                      ? const Color(0xFF222226)
+                      : p.bg.withValues(alpha: 0.72),
+                ),
               ColoredBox(
-                color: Colors.white.withValues(alpha: hasAvatar ? 0.34 : 0.15),
+                color: t.isDark
+                    ? const Color(0x88141416)
+                    : Colors.white.withValues(alpha: hasAvatar ? 0.34 : 0.15),
               ),
               Center(child: circleAvatar),
             ],
@@ -454,7 +465,9 @@ class RoomMonitorTile extends StatelessWidget {
       badge = Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
+          color: t.isDark
+              ? const Color(0xB8141416)
+              : Colors.white.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(
@@ -470,7 +483,9 @@ class RoomMonitorTile extends StatelessWidget {
       badge = Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
+          color: t.isDark
+              ? const Color(0xB8141416)
+              : Colors.white.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(5),
         ),
         child: Row(
@@ -522,7 +537,11 @@ class RoomMonitorTile extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                         color: isLive
                             ? Colors.white.withValues(alpha: 0.92)
-                            : const Color(0xFF181D27).withValues(alpha: 0.50),
+                            : (t.isDark
+                                  ? Colors.white.withValues(alpha: 0.56)
+                                  : const Color(
+                                      0xFF181D27,
+                                    ).withValues(alpha: 0.50)),
                         shadows: isLive
                             ? const [
                                 Shadow(

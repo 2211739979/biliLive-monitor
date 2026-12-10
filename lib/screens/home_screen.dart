@@ -115,11 +115,16 @@ class HomeScreen extends StatelessWidget {
                       ),
                       GestureDetector(
                         onTap: () {
-                          controller.cyclePalette();
-                          showFlushToast(
-                            context,
-                            '已切换至${controller.palette.label}',
-                          );
+                          if (t.isDark) {
+                            controller.setAppearance(BaoAppearanceMode.light);
+                            showFlushToast(context, '已切换至浅色模式');
+                          } else {
+                            controller.cyclePalette();
+                            showFlushToast(
+                              context,
+                              '已切换至${controller.palette.label}',
+                            );
+                          }
                         },
                         child: Container(
                           height: 27,
@@ -129,8 +134,10 @@ class HomeScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           alignment: Alignment.center,
-                          child: const BareDuotoneIcon(
-                            BareIconKind.palette,
+                          child: BareDuotoneIcon(
+                            t.isDark
+                                ? BareIconKind.appearance
+                                : BareIconKind.palette,
                             size: 15,
                           ),
                         ),
@@ -188,14 +195,14 @@ class HomeScreen extends StatelessWidget {
                           _HeroMetricPair(
                             value: '${controller.activeQueueCount}',
                             label: '队列',
-                            valueColor: t.blue,
+                            valueColor: t.isDark ? t.ink1 : t.blue,
                             labelColor: t.headMuted,
                           ),
                           const SizedBox(width: 18),
                           _HeroMetricPair(
                             value: freeText,
                             label: '可用',
-                            valueColor: t.emerald,
+                            valueColor: t.isDark ? t.ink1 : t.emerald,
                             labelColor: t.headMuted,
                           ),
                         ],
@@ -207,7 +214,8 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
 
-          // Unbroken Pure #FFFFFF Mother Canvas curving 24px over Header
+          // Unbroken Mother Canvas curving 24px over Header (with subtle
+          // specular top rim in dark mode for Hierarchy B elevation).
           Expanded(
             child: Container(
               width: double.infinity,
@@ -217,6 +225,9 @@ class HomeScreen extends StatelessWidget {
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
+                border: t.sheetRim != null
+                    ? Border(top: BorderSide(color: t.sheetRim!, width: 1))
+                    : null,
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -309,9 +320,9 @@ class HomeScreen extends StatelessWidget {
                         // Sentinel: hidden while everything is healthy, only
                         // surfaces (orange) when a task fails, a cookie is about
                         // to expire, or disk space runs low.
-                        if (sentinel.isNormal)
-                          const FlushHairline()
-                        else
+                        if (sentinel.isNormal) ...[
+                          if (!t.isDark) const FlushHairline(),
+                        ] else
                           InkWell(
                             onTap: () async {
                               if (sentinel.failedTask != null &&
@@ -416,7 +427,7 @@ class HomeScreen extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: t.blue,
+                                      color: t.isDark ? t.ink2 : t.blue,
                                     ),
                                   ),
                                 ),

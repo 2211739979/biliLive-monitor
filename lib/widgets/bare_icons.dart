@@ -25,6 +25,7 @@ enum BareIconKind {
   tutorial,
   brandMark,
   palette,
+  appearance,
   tabHome,
   tabHomeActive,
   tabRooms,
@@ -33,6 +34,9 @@ enum BareIconKind {
   tabQueueActive,
   tabMine,
   tabMineActive,
+  taskPause,
+  taskPlay,
+  taskCancel,
 }
 
 class BareDuotoneIcon extends StatelessWidget {
@@ -81,7 +85,9 @@ class _BareIconPainter extends CustomPainter {
     canvas.save();
     canvas.scale(s, s);
 
-    final primary = primaryOverride ?? tokens.ink1;
+    final primary =
+        primaryOverride ??
+        (tokens.isDark ? const Color(0xC7FFFFFF) : tokens.ink1);
     final strokeMain = Paint()
       ..color = primary
       ..style = PaintingStyle.stroke
@@ -90,14 +96,14 @@ class _BareIconPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     Paint accentStroke(Color c, [double w = 1.85]) => Paint()
-      ..color = c
+      ..color = (tokens.isDark && primaryOverride == null) ? primary : c
       ..style = PaintingStyle.stroke
-      ..strokeWidth = w
+      ..strokeWidth = tokens.isDark ? 1.65 : w
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     Paint fill(Color c) => Paint()
-      ..color = c
+      ..color = (tokens.isDark && primaryOverride == null) ? primary : c
       ..style = PaintingStyle.fill;
 
     switch (kind) {
@@ -483,6 +489,46 @@ class _BareIconPainter extends CustomPainter {
           );
         }
         break;
+
+      case BareIconKind.taskPause:
+        final st = accentStroke(primary, 2.0);
+        canvas.drawLine(const Offset(9, 6), const Offset(9, 18), st);
+        canvas.drawLine(const Offset(15, 6), const Offset(15, 18), st);
+        break;
+
+      case BareIconKind.taskPlay:
+        final st = accentStroke(primary, 2.0);
+        final tri = Path()
+          ..moveTo(8, 6)
+          ..lineTo(18, 12)
+          ..lineTo(8, 18)
+          ..close();
+        canvas.drawPath(tri, st);
+        break;
+
+      case BareIconKind.taskCancel:
+        final st = accentStroke(primary, 1.9);
+        canvas.drawLine(const Offset(7, 7), const Offset(17, 17), st);
+        canvas.drawLine(const Offset(17, 7), const Offset(7, 17), st);
+        break;
+
+      case BareIconKind.appearance:
+        final moon = Path()
+          ..moveTo(19.2, 14.4)
+          ..arcToPoint(
+            const Offset(9.6, 4.8),
+            radius: const Radius.circular(7.4),
+            clockwise: true,
+          )
+          ..arcToPoint(
+            const Offset(19.2, 14.4),
+            radius: const Radius.circular(7.6),
+            largeArc: true,
+            clockwise: false,
+          )
+          ..close();
+        canvas.drawPath(moon, strokeMain);
+        break;
     }
 
     canvas.restore();
@@ -492,6 +538,7 @@ class _BareIconPainter extends CustomPainter {
   bool shouldRepaint(covariant _BareIconPainter oldDelegate) {
     return oldDelegate.kind != kind ||
         oldDelegate.tokens.paletteId != tokens.paletteId ||
+        oldDelegate.tokens.isDark != tokens.isDark ||
         oldDelegate.primaryOverride != primaryOverride;
   }
 }

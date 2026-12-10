@@ -228,7 +228,9 @@ class MineScreen extends StatelessWidget {
                           TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: serverStatusColor,
+                            color: (t.isDark && isOnline)
+                                ? t.ink2
+                                : serverStatusColor,
                           ),
                         ),
                       ),
@@ -250,8 +252,10 @@ class MineScreen extends StatelessWidget {
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: biliUser == null
-                              ? t.blue
-                              : (biliExpiring ? t.amber : t.emerald),
+                              ? (t.isDark ? t.ink3 : t.blue)
+                              : (biliExpiring
+                                    ? t.amber
+                                    : (t.isDark ? t.ink2 : t.emerald)),
                         ),
                       ),
                       onTap: () => openBiliAuthSheet(
@@ -276,8 +280,10 @@ class MineScreen extends StatelessWidget {
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: douyuUser == null
-                              ? t.blue
-                              : (douyuExpiring ? t.amber : t.emerald),
+                              ? (t.isDark ? t.ink3 : t.blue)
+                              : (douyuExpiring
+                                    ? t.amber
+                                    : (t.isDark ? t.ink2 : t.emerald)),
                         ),
                       ),
                       onTap: () => openDouyuAuthSheet(
@@ -288,6 +294,57 @@ class MineScreen extends StatelessWidget {
 
                     // Section 2: Preferences & Alerts
                     const _FlushSectionTitle('偏好与提醒'),
+
+                    _MineFlushRow(
+                      icon: BareIconKind.appearance,
+                      title: '外观',
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (
+                            var i = 0;
+                            i < BaoAppearanceMode.values.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(width: 14),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => controller.setAppearance(
+                                BaoAppearanceMode.values[i],
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  BaoAppearanceMode.values[i].label,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight:
+                                        controller.appearance ==
+                                            BaoAppearanceMode.values[i]
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color:
+                                        controller.appearance ==
+                                            BaoAppearanceMode.values[i]
+                                        ? (t.isDark ? t.ink1 : t.navActive)
+                                        : t.ink3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      onTap: () {
+                        final vals = BaoAppearanceMode.values;
+                        final next =
+                            vals[(controller.appearance.index + 1) %
+                                vals.length];
+                        controller.setAppearance(next);
+                      },
+                    ),
 
                     _MineFlushRow(
                       icon: BareIconKind.palette,

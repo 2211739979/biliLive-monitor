@@ -103,17 +103,19 @@ class FlushSwitch extends StatelessWidget {
       height: 20,
       padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
-        color: value ? t.emerald : t.trackBg,
+        color: value
+            ? (t.isDark ? const Color(0xDEFFFFFF) : t.emerald)
+            : t.trackBg,
         borderRadius: BorderRadius.circular(99),
       ),
       alignment: value ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         width: 15,
         height: 15,
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: (t.isDark && value) ? t.canvas : Colors.white,
           shape: BoxShape.circle,
-          boxShadow: [
+          boxShadow: const [
             BoxShadow(
               color: Color(0x1F000000),
               blurRadius: 2,
@@ -604,12 +606,15 @@ Future<T?> showFlushBottomSheet<T>({
 void showFlushToast(BuildContext context, String message) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF181C24),
+        backgroundColor: isDark
+            ? const Color(0xFF2C2C30)
+            : const Color(0xFF181C24),
         elevation: 0,
         margin: const EdgeInsets.fromLTRB(48, 0, 48, 24),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

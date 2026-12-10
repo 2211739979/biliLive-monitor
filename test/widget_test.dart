@@ -585,4 +585,73 @@ void main() {
 
     expect(find.text('离线 · 点击重试'), findsOneWidget);
   });
+
+  testWidgets(
+    'BaoLiveApp switches cleanly to neutral dark mode and persists appearance',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      final c = BaoLiveController();
+      await c.init();
+      c.debugSeed(onboardingSeen: true, recorders: const []);
+
+      await tester.pumpWidget(BaoLiveApp(controller: c));
+      await tester.pump();
+
+      c.setTab(3);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('深色'));
+      await tester.pumpAndSettle();
+
+      expect(c.appearance, BaoAppearanceMode.dark);
+      final ctx = tester.element(find.byType(MineScreen));
+      final tokens = BaoTokens.of(ctx);
+      expect(tokens.isDark, isTrue);
+      expect(tokens.headBg, const Color(0xFF0C0C0E));
+      expect(tokens.canvas, const Color(0xFF19191B));
+      expect(tokens.sheetRim, isNotNull);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('baolive.appearance'), 'dark');
+    },
+  );
+
+  testWidgets(
+    'QueueScreen renders bare line pause/cancel icons and confirms cancel',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      final c = BaoLiveController();
+      await c.init();
+      c.debugSeed(
+        onboardingSeen: true,
+        recorders: const [],
+        tasks: const [
+          QueueTaskItem(
+            taskId: 't1',
+            name: '压制任务:测试弹幕版',
+            type: 'ffmpeg',
+            status: 'running',
+            progress: 23,
+            durationMs: 12000,
+            actions: ['pause', 'kill'],
+            customProgressMsg: '4951k · 1.17x',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(BaoLiveApp(controller: c));
+      await tester.pump();
+      c.setTab(2);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('暂停'), findsOneWidget);
+      expect(find.byTooltip('中止'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('中止'));
+      await tester.pumpAndSettle();
+      expect(find.text('确定中止该任务？'), findsOneWidget);
+    },
+  );
 }

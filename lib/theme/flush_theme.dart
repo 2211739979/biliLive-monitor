@@ -1,8 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Three finalized pure-light multi-semantic palettes from the UI prototype.
-/// Zero dark-mode muddy blocks, zero gray card fills, unbroken #FFFFFF canvas.
+/// App appearance preference: follow OS, force light, or force neutral dark.
+enum BaoAppearanceMode {
+  system('system', '自动'),
+  light('light', '浅色'),
+  dark('dark', '深色');
+
+  const BaoAppearanceMode(this.key, this.label);
+  final String key;
+  final String label;
+
+  ThemeMode toThemeMode() {
+    switch (this) {
+      case BaoAppearanceMode.system:
+        return ThemeMode.system;
+      case BaoAppearanceMode.light:
+        return ThemeMode.light;
+      case BaoAppearanceMode.dark:
+        return ThemeMode.dark;
+    }
+  }
+
+  static BaoAppearanceMode fromKey(String? key) {
+    for (final item in BaoAppearanceMode.values) {
+      if (item.key == key) return item;
+    }
+    return BaoAppearanceMode.system;
+  }
+}
+
+/// Three finalized pure-light multi-semantic palettes from the UI prototype,
+/// paired with a native neutral dark mode (Hierarchy B: recessed #0C0C0E top
+/// with elevated #19191B curved content sheet).
 enum BaoPaletteId {
   cloudMulti('cloud-multi', '云雾多色'),
   apricotMulti('apricot-multi', '暖杏多色'),
@@ -29,6 +59,8 @@ enum BaoPaletteId {
 class BaoTokens extends ThemeExtension<BaoTokens> {
   const BaoTokens({
     required this.paletteId,
+    this.isDark = false,
+    this.sheetRim,
     required this.headBg,
     required this.headFg,
     required this.headMuted,
@@ -54,6 +86,8 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
   });
 
   final BaoPaletteId paletteId;
+  final bool isDark;
+  final Color? sheetRim;
   final Color headBg;
   final Color headFg;
   final Color headMuted;
@@ -155,6 +189,37 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
     mask: Color(0x57101816),
   );
 
+  /// Native neutral dark mode (Hierarchy B: recessed deep black #0C0C0E header
+  /// + gently elevated #19191B curved sheet with subtle specular top rim,
+  /// monochrome bare icons and restrained status accents).
+  static const dark = BaoTokens(
+    paletteId: BaoPaletteId.cloudMulti,
+    isDark: true,
+    sheetRim: Color(0x14FFFFFF),
+    headBg: Color(0xFF0C0C0E),
+    headFg: Color(0xE6FFFFFF),
+    headMuted: Color(0x66FFFFFF),
+    headPill: Color(0x14FFFFFF),
+    canvas: Color(0xFF19191B),
+    rowHover: Color(0x0AFFFFFF),
+    line: Color(0x0FFFFFFF),
+    lineStrong: Color(0x1CFFFFFF),
+    trackBg: Color(0x17FFFFFF),
+    ink1: Color(0xE6FFFFFF),
+    ink2: Color(0x8FFFFFFF),
+    ink3: Color(0x57FFFFFF),
+    navActive: Color(0xEBFFFFFF),
+    red: Color(0xFFE05858),
+    blue: Color(0xD6FFFFFF),
+    violet: Color(0xBAFFFFFF),
+    emerald: Color(0xFF38B37A),
+    orange: Color(0xFFE09145),
+    amber: Color(0xFFD99B38),
+    pink: Color(0xFFDF6C96),
+    playerBg: Color(0xFF08080A),
+    mask: Color(0xA6000000),
+  );
+
   static BaoTokens ofPalette(BaoPaletteId id) {
     switch (id) {
       case BaoPaletteId.cloudMulti:
@@ -170,34 +235,53 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
     return Theme.of(context).extension<BaoTokens>() ?? cloud;
   }
 
+  SystemUiOverlayStyle get systemOverlayStyle =>
+      (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: canvas,
+            systemNavigationBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+          );
+
   ThemeData toThemeData() {
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: canvas,
       canvasColor: canvas,
       splashFactory: NoSplash.splashFactory,
       highlightColor: rowHover,
       hoverColor: rowHover,
       dividerColor: line,
-      colorScheme: ColorScheme.light(
-        primary: navActive,
-        secondary: blue,
-        surface: canvas,
-        error: red,
-        onPrimary: Colors.white,
-        onSurface: ink1,
-      ),
+      colorScheme: isDark
+          ? ColorScheme.dark(
+              primary: navActive,
+              secondary: blue,
+              surface: canvas,
+              error: red,
+              onPrimary: const Color(0xFF141416),
+              onSurface: ink1,
+            )
+          : ColorScheme.light(
+              primary: navActive,
+              secondary: blue,
+              surface: canvas,
+              error: red,
+              onPrimary: Colors.white,
+              onSurface: ink1,
+            ),
       appBarTheme: AppBarTheme(
         backgroundColor: canvas,
         foregroundColor: ink1,
         elevation: 0,
         scrolledUnderElevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle.dark.copyWith(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: canvas,
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
+        systemOverlayStyle: systemOverlayStyle,
       ),
       extensions: <ThemeExtension<dynamic>>[this],
     );
