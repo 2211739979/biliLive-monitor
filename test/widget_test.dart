@@ -4,6 +4,7 @@ import 'package:baolive_mobile/main.dart';
 import 'package:baolive_mobile/models/baolive_models.dart';
 import 'package:baolive_mobile/screens/mine_screen.dart';
 import 'package:baolive_mobile/screens/room_detail_screen.dart';
+import 'package:baolive_mobile/screens/update_sheet.dart';
 import 'package:baolive_mobile/services/api_client.dart';
 import 'package:baolive_mobile/services/baolive_controller.dart';
 import 'package:baolive_mobile/services/native_bridge.dart';
@@ -450,7 +451,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('发现新版本 v1.9.0'), findsOneWidget);
+      expect(find.text('新版本可用'), findsOneWidget);
+      expect(find.text('v1.9.0'), findsOneWidget);
+      expect(find.text('新增自动更新提醒'), findsOneWidget);
       expect(find.text('取消'), findsOneWidget);
       expect(find.text('立即更新'), findsOneWidget);
 
@@ -458,9 +461,36 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('发现新版本 v1.9.0'), findsNothing);
+      expect(find.text('v1.9.0'), findsNothing);
       expect(c.dismissedUpdateVersion, '1.9.0');
       expect(c.pendingUpdatePrompt, isNull);
+    },
+  );
+
+  test(
+    'parseReleaseNoteEntries extracts tagged sections and strips Full Changelog URLs',
+    () {
+      final parsed = parseReleaseNoteEntries('''
+### 功能
+- 新增滚动弹幕
+### 优化
+- 后台省电降频
+### Bug 修复
+- 修复离线状态显示
+
+**Full Changelog**: https://github.com/2211739979/biliLive-monitor/compare/v1.0.6...v1.0.7
+''');
+      expect(parsed.length, 3);
+      expect(parsed[0].tag, '新增');
+      expect(parsed[0].text, '新增滚动弹幕');
+      expect(parsed[1].tag, '优化');
+      expect(parsed[2].tag, '修复');
+
+      final fallback = parseReleaseNoteEntries(
+        '**Full Changelog**: https://github.com/2211739979/biliLive-monitor/compare/v1.0.5...v1.0.6',
+      );
+      expect(fallback.length, 1);
+      expect(fallback.first.text, '稳定性与使用体验优化');
     },
   );
 

@@ -9,7 +9,83 @@ import '../services/update_service.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/flush_primitives.dart';
 
-/// Pure-white zero-card, zero-capsule, zero-symbol in-app update sheet.
+/// Parsed structured changelog entry rendered in the Plan B update sheet.
+class ReleaseNoteEntry {
+  const ReleaseNoteEntry({required this.tag, required this.text});
+
+  /// Semantic label: `新增` | `优化` | `修复` | `更新`.
+  final String tag;
+  final String text;
+}
+
+/// Parses Markdown release notes (from `CHANGELOG.md` or GitHub Releases) into
+/// clean, readable entries while stripping raw Markdown syntax and compare URLs.
+List<ReleaseNoteEntry> parseReleaseNoteEntries(String raw) {
+  final lines = raw.split(RegExp(r'\r?\n'));
+  final entries = <ReleaseNoteEntry>[];
+  var currentTag = '更新';
+
+  for (final rawLine in lines) {
+    final trimmed = rawLine.trim();
+    if (trimmed.isEmpty) continue;
+
+    // Skip GitHub auto-generated compare footer & top version headers.
+    if (trimmed.startsWith('**Full Changelog**') ||
+        trimmed.startsWith('Full Changelog:') ||
+        RegExp(r'^##\s+v?\d+\.\d+').hasMatch(trimmed)) {
+      continue;
+    }
+
+    // Detect section headings (`### 功能`, `### 优化`, `### Bug 修复`).
+    if (trimmed.startsWith('#')) {
+      final heading = trimmed.replaceFirst(RegExp(r'^#+\s*'), '').trim();
+      if (heading.contains('功能') ||
+          heading.contains('新增') ||
+          heading.toLowerCase().contains('feat')) {
+        currentTag = '新增';
+      } else if (heading.contains('修复') ||
+          heading.toLowerCase().contains('fix') ||
+          heading.toLowerCase().contains('bug')) {
+        currentTag = '修复';
+      } else if (heading.contains('优化') ||
+          heading.contains('改进') ||
+          heading.toLowerCase().contains('perf')) {
+        currentTag = '优化';
+      } else {
+        currentTag = '更新';
+      }
+      continue;
+    }
+
+    var text = trimmed
+        .replaceFirst(RegExp(r'^[-*•·]\s+'), '')
+        .replaceAll(RegExp(r'\*\*(.+?)\*\*'), r'$1')
+        .replaceAll('`', '')
+        .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
+        .trim();
+    if (text.isEmpty) continue;
+    if (RegExp(r'^https?://\S+$').hasMatch(text)) continue;
+
+    var tag = currentTag;
+    if (tag == '更新') {
+      if (text.startsWith('修复')) {
+        tag = '修复';
+      } else if (text.startsWith('新增') || text.startsWith('支持')) {
+        tag = '新增';
+      } else if (text.startsWith('优化')) {
+        tag = '优化';
+      }
+    }
+    entries.add(ReleaseNoteEntry(tag: tag, text: text));
+  }
+
+  if (entries.isEmpty) {
+    return const [ReleaseNoteEntry(tag: '优化', text: '稳定性与使用体验优化')];
+  }
+  return entries;
+}
+
+/// Pure-white zero-card, zero-capsule editorial update sheet (Plan B).
 /// When [isAutoPrompt] is true, cancelling or dismissing remembers the version
 /// so the user isn't nagged again until a newer release ships.
 Future<void> openUpdateSheet({
@@ -67,7 +143,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       final found = await widget.controller.checkAppUpdate(silent: false);
       if (!mounted) return;
       setState(() => _release = found);
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _errorText = '检查更新失败');
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -127,37 +203,35 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
     }
   }
 
+  Color _tagColor(BaoTokens t, String tag) {
+    return switch (tag) {
+      '新增' => t.navActive,
+      '修复' => t.blue,
+      '优化' => t.emerald,
+      _ => t.ink2,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
     final rel = _release;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              rel != null ? '发现新版本 v${rel.version}' : '应用更新',
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-                color: t.ink1,
-              ),
+    if (_checking) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '应用更新',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: t.ink1,
             ),
-            Text(
-              '当前 v$kAppVersion',
-              style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        if (_checking)
+          ),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 22),
+            padding: const EdgeInsets.symmetric(vertical: 24),
             child: Row(
               children: [
                 SizedBox(
@@ -175,14 +249,39 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
                 ),
               ],
             ),
-          )
-        else if (rel == null) ...[
+          ),
+        ],
+      );
+    }
+
+    if (rel == null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '应用更新',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: t.ink1,
+                ),
+              ),
+              Text(
+                'v$kAppVersion',
+                style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
+              ),
+            ],
+          ),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
               _errorText ?? '已是最新版本',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 13.5,
                 color: _errorText != null ? t.red : t.ink2,
               ),
             ),
@@ -190,82 +289,174 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
           FlushTwoActionRow(
             leftLabel: '关闭',
             leftColor: t.ink2,
-            onLeftTap: () => Navigator.of(context).pop(),
+            onLeftTap: () => Navigator.of(context).pop(false),
             rightLabel: '重新检查',
             onRightTap: _runCheck,
             topBorder: true,
             bottomBorder: false,
             verticalPadding: 14,
           ),
-        ] else ...[
-          // Concise release notes on pure #FFFFFF
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Text(
-              rel.releaseNotes,
-              maxLines: 6,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, height: 1.6, color: t.ink2),
-            ),
-          ),
+        ],
+      );
+    }
 
-          if (_downloading) ...[
-            ThinProgressBar(progress: _progress, color: t.blue, height: 4),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _statusText,
-                  style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
-                ),
-                Text(
-                  '${(_progress * 100).round()}%',
-                  style: numStyle(
-                    TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: t.blue,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ] else if (_errorText != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _errorText!,
-                style: TextStyle(fontSize: 12, color: t.red),
+    final entries = parseReleaseNoteEntries(rel.releaseNotes);
+    final sizeText = (rel.apkSizeBytes != null && rel.apkSizeBytes! > 0)
+        ? formatBytes(rel.apkSizeBytes!)
+        : null;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Editorial Plan B Header: eyebrow + large version typography
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '新版本可用',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: t.ink3,
               ),
             ),
-          ] else if (rel.apkSizeBytes != null && rel.apkSizeBytes! > 0) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                formatBytes(rel.apkSizeBytes!),
-                style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
+            if (sizeText != null)
+              Text(
+                sizeText,
+                style: numStyle(TextStyle(fontSize: 12, color: t.ink3)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              'v${rel.version}',
+              style: numStyle(
+                TextStyle(
+                  fontSize: 28,
+                  height: 1.05,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.6,
+                  color: t.ink1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '当前 v$kAppVersion',
+              style: numStyle(
+                TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: t.ink3,
+                ),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        const FlushHairline(),
 
-          // Pure-text hairline action row (ZERO capsule buttons, ZERO symbols!)
-          FlushTwoActionRow(
-            leftLabel: '取消',
-            leftColor: t.ink2,
-            onLeftTap: _downloading
-                ? null
-                : () => Navigator.of(context).pop(false),
-            rightLabel: _downloading ? '下载中…' : '立即更新',
-            onRightTap: _downloading ? null : _startUpdate,
-            topBorder: true,
-            bottomBorder: false,
-            verticalPadding: 14,
-            busySide: _downloading ? 1 : null,
+        // Structured scrollable changelog list (`新增` / `优化` / `修复` flat tags)
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < entries.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i < entries.length - 1 ? 11 : 0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 34,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 1.5),
+                            child: Text(
+                              entries[i].tag,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _tagColor(t, entries[i].tag),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            entries[i].text,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.52,
+                              color: t.ink2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+
+        if (_downloading) ...[
+          ThinProgressBar(progress: _progress, color: t.navActive, height: 4),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _statusText,
+                style: numStyle(TextStyle(fontSize: 11.5, color: t.ink3)),
+              ),
+              Text(
+                '${(_progress * 100).round()}%',
+                style: numStyle(
+                  TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: t.navActive,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ] else if (_errorText != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _errorText!,
+              style: TextStyle(fontSize: 12, color: t.red),
+            ),
           ),
         ],
+
+        // Pure-text hairline action row (ZERO capsule buttons!)
+        FlushTwoActionRow(
+          leftLabel: '取消',
+          leftColor: t.ink2,
+          onLeftTap: _downloading
+              ? null
+              : () => Navigator.of(context).pop(false),
+          rightLabel: _downloading ? '下载中…' : '立即更新',
+          onRightTap: _downloading ? null : _startUpdate,
+          topBorder: true,
+          bottomBorder: false,
+          verticalPadding: 15,
+          busySide: _downloading ? 1 : null,
+        ),
       ],
     );
   }
