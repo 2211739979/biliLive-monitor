@@ -568,6 +568,8 @@ class DanmuMessage {
   final bool isHighlight;
   final String? badge;
 
+  bool get isGift => badge == '礼物';
+
   factory DanmuMessage.fromSseJson(Map<String, dynamic> json) {
     final type = (json['type'] ?? 'comment').toString();
     if (type == 'error') {
@@ -582,6 +584,16 @@ class DanmuMessage {
         .toString();
     final price = json['price'] ?? json['cost'];
 
+    if (type == 'give_gift' || type == 'gift') {
+      final giftName = (json['name'] ?? '礼物').toString();
+      final count = json['count'] ?? 1;
+      return DanmuMessage(
+        user: '[礼物] $name',
+        text: '投喂了 $giftName × $count',
+        isHighlight: true,
+        badge: '礼物',
+      );
+    }
     if (type == 'super_chat' || type == 'sc' || (price is num && price > 0)) {
       final tag = (price is num && price > 0)
           ? '[SC ¥${price.round()}] '
@@ -591,16 +603,6 @@ class DanmuMessage {
         text: content.isEmpty ? '发送了醒目留言' : content,
         isHighlight: true,
         badge: 'SC',
-      );
-    }
-    if (type == 'give_gift' || type == 'gift') {
-      final giftName = (json['name'] ?? '礼物').toString();
-      final count = json['count'] ?? 1;
-      return DanmuMessage(
-        user: '[礼物] $name',
-        text: '投喂了 $giftName × $count',
-        isHighlight: true,
-        badge: '礼物',
       );
     }
     return DanmuMessage(user: name, text: content);

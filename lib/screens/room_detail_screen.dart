@@ -44,6 +44,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   late final AnimationController _eqAnim;
 
   final List<DanmuMessage> _danmus = <DanmuMessage>[];
+  final StreamController<DanmuMessage> _danmuStreamCtrl =
+      StreamController<DanmuMessage>.broadcast();
   List<RecordHistoryEntry> _history = const [];
   String? _uploadFailReason;
 
@@ -95,6 +97,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
     _danmaSse?.dispose();
+    _danmuStreamCtrl.close();
     _videoCtrl?.dispose();
     _eqAnim.dispose();
     super.dispose();
@@ -204,6 +207,9 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
           if (decoded is Map<String, dynamic>) {
             final dm = DanmuMessage.fromSseJson(decoded);
             if (dm.text.isNotEmpty && mounted) {
+              if (!dm.isGift) {
+                _danmuStreamCtrl.add(dm);
+              }
               setState(() {
                 _danmus.insert(0, dm);
                 if (_danmus.length > 150) _danmus.removeLast();
@@ -547,7 +553,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
               streamError: _streamError,
               danmuOverlay: _danmuOverlay,
               showHud: _showHud,
-              overlayDanmus: _danmus.take(3).toList(),
+              danmuStream: _danmuStreamCtrl.stream,
               speedLabel: speedLabel,
               onToggleHud: _toggleHud,
               onKeepHudVisible: _keepHudVisible,
@@ -643,7 +649,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
                     audioOnly: _audioOnly,
                     danmuOverlay: _danmuOverlay,
                     showHud: _showHud,
-                    leadDanmu: _danmus.isNotEmpty ? _danmus.first : null,
+                    danmuStream: _danmuStreamCtrl.stream,
                     speedLabel: speedLabel,
                     onToggleHud: _toggleHud,
                     onKeepHudVisible: _keepHudVisible,

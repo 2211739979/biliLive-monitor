@@ -3,6 +3,7 @@ import 'package:video_player/video_player.dart';
 
 import '../models/baolive_models.dart';
 import '../theme/flush_theme.dart';
+import 'danmaku_barrage.dart';
 import 'flush_primitives.dart';
 
 /// Embedded 16:9 live/VOD/audio-only/idle player viewport for `RoomDetailScreen`.
@@ -19,7 +20,7 @@ class RoomPlayerViewport extends StatelessWidget {
     required this.audioOnly,
     required this.danmuOverlay,
     required this.showHud,
-    required this.leadDanmu,
+    required this.danmuStream,
     required this.speedLabel,
     required this.onToggleHud,
     required this.onKeepHudVisible,
@@ -43,7 +44,7 @@ class RoomPlayerViewport extends StatelessWidget {
   final bool audioOnly;
   final bool danmuOverlay;
   final bool showHud;
-  final DanmuMessage? leadDanmu;
+  final Stream<DanmuMessage> danmuStream;
   final String speedLabel;
   final VoidCallback onToggleHud;
   final VoidCallback onKeepHudVisible;
@@ -214,23 +215,16 @@ class RoomPlayerViewport extends StatelessWidget {
                     : const SizedBox.expand(),
               ),
 
-              if (danmuOverlay && leadDanmu != null && activeVod == null)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  top: hudVisible ? 44 : 12,
-                  child: IgnorePointer(
-                    child: Text(
-                      leadDanmu!.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xCCFFFFFF),
-                        fontSize: 12,
-                        shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
-                      ),
-                    ),
+              if (activeVod == null)
+                Positioned.fill(
+                  child: DanmakuBarrageOverlay(
+                    stream: danmuStream,
+                    enabled: danmuOverlay,
+                    laneCount: 3,
+                    fontSize: 12.5,
+                    lineHeight: 20,
+                    topPadding: hudVisible ? 40 : 10,
+                    baseSpeedPxPerSec: 86,
                   ),
                 ),
 

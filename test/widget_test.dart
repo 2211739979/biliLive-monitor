@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:baolive_mobile/main.dart';
 import 'package:baolive_mobile/models/baolive_models.dart';
 import 'package:baolive_mobile/screens/mine_screen.dart';
@@ -6,6 +8,7 @@ import 'package:baolive_mobile/services/api_client.dart';
 import 'package:baolive_mobile/services/baolive_controller.dart';
 import 'package:baolive_mobile/services/native_bridge.dart';
 import 'package:baolive_mobile/services/update_service.dart';
+import 'package:baolive_mobile/widgets/danmaku_barrage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:baolive_mobile/widgets/room_media.dart';
@@ -458,6 +461,77 @@ void main() {
       expect(find.text('发现新版本 v1.9.0'), findsNothing);
       expect(c.dismissedUpdateVersion, '1.9.0');
       expect(c.pendingUpdatePrompt, isNull);
+    },
+  );
+
+  test('DanmuMessage classifies paid gifts separately from super chats', () {
+    final gift = DanmuMessage.fromSseJson({
+      'type': 'give_gift',
+      'name': '小心心',
+      'count': 3,
+      'price': 0.3,
+      'sender': {'name': '观众A'},
+    });
+    expect(gift.isGift, isTrue);
+    expect(gift.badge, '礼物');
+
+    final sc = DanmuMessage.fromSseJson({
+      'type': 'super_chat',
+      'text': '加油',
+      'price': 30,
+      'sender': {'name': '观众B'},
+    });
+    expect(sc.isGift, isFalse);
+    expect(sc.badge, 'SC');
+    expect(sc.isHighlight, isTrue);
+  });
+
+  testWidgets(
+    'DanmakuBarrageOverlay scrolls live comments cleanly without crashing',
+    (tester) async {
+      final streamCtrl = StreamController<DanmuMessage>.broadcast();
+      addTearDown(streamCtrl.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 600,
+              height: 300,
+              child: DanmakuBarrageOverlay(
+                stream: streamCtrl.stream,
+                enabled: true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      streamCtrl.add(const DanmuMessage(user: '观众', text: '666666'));
+      streamCtrl.add(
+        const DanmuMessage(user: '[SC ¥30] 观众', text: '好听', isHighlight: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 6));
+
+      // Disable overlay and ensure clean teardown
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 600,
+              height: 300,
+              child: DanmakuBarrageOverlay(
+                stream: streamCtrl.stream,
+                enabled: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DanmakuBarrageOverlay), findsOneWidget);
     },
   );
 }

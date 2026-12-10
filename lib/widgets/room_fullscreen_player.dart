@@ -3,6 +3,7 @@ import 'package:video_player/video_player.dart';
 
 import '../models/baolive_models.dart';
 import '../theme/flush_theme.dart';
+import 'danmaku_barrage.dart';
 import 'room_player_views.dart';
 
 /// Pure full-bleed video surface for Android Picture-in-Picture mode.
@@ -51,7 +52,7 @@ class RoomFullscreenView extends StatelessWidget {
     required this.streamError,
     required this.danmuOverlay,
     required this.showHud,
-    required this.overlayDanmus,
+    required this.danmuStream,
     required this.speedLabel,
     required this.onToggleHud,
     required this.onKeepHudVisible,
@@ -74,7 +75,7 @@ class RoomFullscreenView extends StatelessWidget {
   final String? streamError;
   final bool danmuOverlay;
   final bool showHud;
-  final List<DanmuMessage> overlayDanmus;
+  final Stream<DanmuMessage> danmuStream;
   final String speedLabel;
   final VoidCallback onToggleHud;
   final VoidCallback onKeepHudVisible;
@@ -119,41 +120,18 @@ class RoomFullscreenView extends StatelessWidget {
                 : const SizedBox.expand(),
           ),
 
-          if (danmuOverlay && overlayDanmus.isNotEmpty && activeVod == null)
-            Positioned(
-              left: 20,
-              right: 20,
-              top: 52,
+          if (activeVod == null)
+            Positioned.fill(
               child: SafeArea(
                 bottom: false,
-                child: IgnorePointer(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final dm in overlayDanmus)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            dm.text,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: dm.isHighlight
-                                  ? const Color(0xFFFFD166)
-                                  : const Color(0xE6FFFFFF),
-                              fontSize: 14,
-                              fontWeight: dm.isHighlight
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              shadows: const [
-                                Shadow(color: Colors.black87, blurRadius: 5),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                child: DanmakuBarrageOverlay(
+                  stream: danmuStream,
+                  enabled: danmuOverlay,
+                  laneCount: 5,
+                  fontSize: 15,
+                  lineHeight: 27,
+                  topPadding: 14,
+                  baseSpeedPxPerSec: 120,
                 ),
               ),
             ),
