@@ -555,6 +555,188 @@ class DiskSpaceInfo {
   }
 }
 
+const Map<String, String> _kDanmuEmoticons = <String, String>{
+  // Douyin / Bilibili / Douyu / Huya common chat emoticons
+  '捂脸': '🤦',
+  '捂脸哭': '🤦',
+  '笑哭': '😂',
+  '破涕为笑': '😂',
+  '流泪': '😢',
+  '大哭': '😭',
+  '泪奔': '😭',
+  '哭惹': '😭',
+  '快哭了': '🥹',
+  '微笑': '🙂',
+  '大笑': '😄',
+  '呲牙': '😁',
+  '憨笑': '😅',
+  '偷笑': '🤭',
+  '捂嘴': '🤭',
+  '捂嘴笑': '🤭',
+  '坏笑': '😏',
+  '奸笑': '😏',
+  '阴险': '😈',
+  '得意': '😎',
+  '酷': '😎',
+  '酷拽': '😎',
+  '愉快': '😊',
+  '可爱': '🥰',
+  '害羞': '😳',
+  '脸红': '😳',
+  '爱慕': '😍',
+  '色': '😍',
+  '星星眼': '🤩',
+  '亲亲': '😘',
+  '飞吻': '😘',
+  '调皮': '😜',
+  '吐舌': '😛',
+  '鬼脸': '🤪',
+  '发呆': '😶',
+  '呆': '😶',
+  '石化': '🗿',
+  '思考': '🤔',
+  '疑惑': '🤔',
+  '疑问': '❓',
+  '惊讶': '😲',
+  '震惊': '😱',
+  '惊恐': '😱',
+  '吓': '😨',
+  '冷汗': '😰',
+  '擦汗': '😅',
+  '汗': '😅',
+  '流汗': '😅',
+  '尴尬': '😅',
+  '裂开': '🤯',
+  '社死': '💀',
+  '骷髅': '💀',
+  '晕': '😵',
+  '委屈': '🥺',
+  '可怜': '🥺',
+  '撇嘴': '😒',
+  '白眼': '🙄',
+  '翻白眼': '🙄',
+  '斜眼': '😒',
+  '斜眼笑': '😏',
+  '滑稽': '😏',
+  'doge': '🐶',
+  '狗头': '🐶',
+  '汪汪': '🐶',
+  '无语': '😑',
+  '摊手': '🤷',
+  '无奈': '🤷',
+  '叹气': '😮‍💨',
+  '发怒': '😡',
+  '生气': '😠',
+  '愤怒': '😡',
+  '抓狂': '😫',
+  '咒骂': '🤬',
+  '吐': '🤮',
+  '呕吐': '🤮',
+  '困': '😪',
+  '睡': '😴',
+  '睡觉': '😴',
+  '哈欠': '🥱',
+  '嘘': '🤫',
+  '闭嘴': '🤐',
+  '鄙视': '😤',
+  '哼': '😤',
+  '左哼哼': '😤',
+  '右哼哼': '😤',
+  '衰': '😞',
+  '再见': '👋',
+  '拜拜': '👋',
+  '机智': '💡',
+  '灵机一动': '💡',
+  '妙啊': '✨',
+  '赞': '👍',
+  '强': '👍',
+  '大拇指': '👍',
+  '点赞': '👍',
+  '支持': '👍',
+  '弱': '👎',
+  '踩': '👎',
+  '比心': '🫶',
+  '笔芯': '🫶',
+  '爱心': '❤️',
+  '红心': '❤️',
+  '心': '❤️',
+  '心碎': '💔',
+  '抱拳': '🙏',
+  '合十': '🙏',
+  '祈祷': '🙏',
+  '鼓掌': '👏',
+  '握手': '🤝',
+  '拥抱': '🤗',
+  '抱抱': '🤗',
+  '耶': '✌️',
+  '胜利': '✌️',
+  'ok': '👌',
+  'OK': '👌',
+  '加油': '💪',
+  '奋斗': '💪',
+  '打call': '📣',
+  '打Call': '📣',
+  '敲打': '🔨',
+  '玫瑰': '🌹',
+  '鲜花': '💐',
+  '凋谢': '🥀',
+  '吃瓜': '🍉',
+  '西瓜': '🍉',
+  '干杯': '🍻',
+  '啤酒': '🍺',
+  '咖啡': '☕',
+  '蛋糕': '🎂',
+  '礼物': '🎁',
+  '红包': '🧧',
+  '烟花': '🎆',
+  '庆祝': '🎉',
+  '撒花': '🎉',
+  '礼花': '🎉',
+  '火': '🔥',
+  '火焰': '🔥',
+  '炸弹': '💣',
+  '闪电': '⚡',
+  '太阳': '☀️',
+  '月亮': '🌙',
+  '星星': '⭐',
+  '菜刀': '🔪',
+  '刀': '🔪',
+  '便便': '💩',
+  '666': '🤙',
+  '100': '💯',
+  '笑死': '😂',
+  '辣眼睛': '🙈',
+  '抠鼻': '🤨',
+  '糗大了': '😖',
+  '摸头': '🫳',
+  '摸摸头': '🫳',
+  '来看我': '👀',
+  '看戏': '👀',
+  '暗中观察': '👀',
+};
+
+final RegExp _kBracketEmoticonRe = RegExp(r'\[([^\[\]]{1,16})\]');
+
+/// Converts platform bracketed text emoticons (e.g. `[捂脸]`, `[笑哭]`, `[tv_发呆]`)
+/// into native Unicode emojis while preserving unknown bracket tags intact.
+String convertDanmuEmoticons(String raw) {
+  if (!raw.contains('[')) return raw;
+  return raw.replaceAllMapped(_kBracketEmoticonRe, (m) {
+    final token = m.group(1)!.trim();
+    final direct =
+        _kDanmuEmoticons[token] ?? _kDanmuEmoticons[token.toLowerCase()];
+    if (direct != null) return direct;
+    final sep = token.lastIndexOf('_');
+    if (sep > 0 && sep + 1 < token.length) {
+      final tail = token.substring(sep + 1);
+      final byTail =
+          _kDanmuEmoticons[tail] ?? _kDanmuEmoticons[tail.toLowerCase()];
+      if (byTail != null) return byTail;
+    }
+    return m.group(0)!;
+  });
+}
+
 class DanmuMessage {
   const DanmuMessage({
     required this.user,
@@ -580,8 +762,9 @@ class DanmuMessage {
         : const <String, dynamic>{};
     final name = (sender['name'] ?? json['user'] ?? json['username'] ?? '观众')
         .toString();
-    final content = (json['text'] ?? json['content'] ?? json['name'] ?? '')
-        .toString();
+    final content = convertDanmuEmoticons(
+      (json['text'] ?? json['content'] ?? json['name'] ?? '').toString(),
+    );
     final price = json['price'] ?? json['cost'];
 
     if (type == 'give_gift' || type == 'gift') {

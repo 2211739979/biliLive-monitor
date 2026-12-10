@@ -477,13 +477,19 @@ void main() {
 
     final sc = DanmuMessage.fromSseJson({
       'type': 'super_chat',
-      'text': '加油',
+      'text': '加油[捂脸]',
       'price': 30,
       'sender': {'name': '观众B'},
     });
     expect(sc.isGift, isFalse);
     expect(sc.badge, 'SC');
     expect(sc.isHighlight, isTrue);
+    expect(sc.text, '加油🤦');
+
+    expect(
+      convertDanmuEmoticons('我嘞个室友[捂脸][捂脸][笑哭][tv_发呆][未知词]'),
+      '我嘞个室友🤦🤦😂😶[未知词]',
+    );
   });
 
   testWidgets(

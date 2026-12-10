@@ -40,20 +40,17 @@ class _ActiveBullet {
     required this.x,
     required this.width,
     required this.speed,
-    required this.strokePainter,
-    required this.fillPainter,
+    required this.painter,
   });
 
   final int lane;
   double x;
   final double width;
   final double speed;
-  final TextPainter strokePainter;
-  final TextPainter fillPainter;
+  final TextPainter painter;
 
   void dispose() {
-    strokePainter.dispose();
-    fillPainter.dispose();
+    painter.dispose();
   }
 }
 
@@ -128,25 +125,9 @@ class _DanmakuBarrageOverlayState extends State<DanmakuBarrageOverlay>
         ? const Color(0xFFFFD166)
         : const Color(0xEBFFFFFF);
 
-    final strokePainter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontSize: widget.fontSize,
-          fontWeight: weight,
-          height: 1.15,
-          foreground: Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.4
-            ..strokeJoin = StrokeJoin.round
-            ..color = const Color(0xB8000000),
-        ),
-      ),
-      maxLines: 1,
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    final fillPainter = TextPainter(
+    // Use 4-way crisp dark shadow outline instead of PaintingStyle.stroke so
+    // native color emojis (🤦😂👍) render cleanly in full color without dark blobs.
+    final painter = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
@@ -154,13 +135,40 @@ class _DanmakuBarrageOverlayState extends State<DanmakuBarrageOverlay>
           fontWeight: weight,
           height: 1.15,
           color: fillColor,
+          shadows: const [
+            Shadow(
+              color: Color(0xCC000000),
+              offset: Offset(1, 0),
+              blurRadius: 1,
+            ),
+            Shadow(
+              color: Color(0xCC000000),
+              offset: Offset(-1, 0),
+              blurRadius: 1,
+            ),
+            Shadow(
+              color: Color(0xCC000000),
+              offset: Offset(0, 1),
+              blurRadius: 1,
+            ),
+            Shadow(
+              color: Color(0xCC000000),
+              offset: Offset(0, -1),
+              blurRadius: 1,
+            ),
+            Shadow(
+              color: Color(0x99000000),
+              offset: Offset(0, 1.5),
+              blurRadius: 3,
+            ),
+          ],
         ),
       ),
       maxLines: 1,
       textDirection: TextDirection.ltr,
     )..layout();
 
-    final bulletWidth = fillPainter.width;
+    final bulletWidth = painter.width;
     // Gently scale speed with bullet length so short & long comments both stay readable.
     final speed =
         (widget.baseSpeedPxPerSec + (bulletWidth * 0.16).clamp(0.0, 58.0));
@@ -171,8 +179,7 @@ class _DanmakuBarrageOverlayState extends State<DanmakuBarrageOverlay>
       newSpeed: speed,
     );
     if (lane == null) {
-      strokePainter.dispose();
-      fillPainter.dispose();
+      painter.dispose();
       return;
     }
 
@@ -182,8 +189,7 @@ class _DanmakuBarrageOverlayState extends State<DanmakuBarrageOverlay>
         x: w + 8,
         width: bulletWidth,
         speed: speed,
-        strokePainter: strokePainter,
-        fillPainter: fillPainter,
+        painter: painter,
       ),
     );
 
@@ -306,9 +312,7 @@ class _DanmakuBarragePainter extends CustomPainter {
     for (final b in bullets) {
       final y = topPadding + b.lane * lineHeight;
       if (y + lineHeight > size.height) continue;
-      final offset = Offset(b.x, y);
-      b.strokePainter.paint(canvas, offset);
-      b.fillPainter.paint(canvas, offset);
+      b.painter.paint(canvas, Offset(b.x, y));
     }
   }
 
