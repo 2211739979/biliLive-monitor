@@ -54,12 +54,18 @@ class MineScreen extends StatelessWidget {
     final douyuDays = douyuUser?.remainingDays(now);
     final douyuExpiring = douyuUser?.isExpiringSoon(now) ?? false;
 
-    final verLabel = controller.serverVersion.isNotEmpty
-        ? 'v${controller.serverVersion} 在线'
-        : '已连接';
-    final serverStatusText = controller.latencyMs > 0
-        ? '在线 · ${controller.latencyMs}ms ›'
-        : '已连接 ›';
+    final isOnline = controller.serverOnline;
+    final verLabel = !isOnline
+        ? '连接断开'
+        : (controller.serverVersion.isNotEmpty
+              ? 'v${controller.serverVersion} 在线'
+              : '已连接');
+    final serverStatusText = !isOnline
+        ? '离线 ›'
+        : (controller.latencyMs > 0
+              ? '在线 · ${controller.latencyMs}ms ›'
+              : '已连接 ›');
+    final serverStatusColor = isOnline ? t.emerald : t.red;
 
     final notifyOnCount =
         (controller.liveNotifyEnabled ? 1 : 0) +
@@ -103,7 +109,7 @@ class MineScreen extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        StatusDot(color: t.emerald, size: 6.5),
+                        StatusDot(color: serverStatusColor, size: 6.5),
                         const SizedBox(width: 6),
                         Text(
                           verLabel,
@@ -111,7 +117,7 @@ class MineScreen extends StatelessWidget {
                             TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: t.emerald,
+                              color: serverStatusColor,
                             ),
                           ),
                         ),
@@ -222,7 +228,7 @@ class MineScreen extends StatelessWidget {
                           TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: t.emerald,
+                            color: serverStatusColor,
                           ),
                         ),
                       ),

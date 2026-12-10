@@ -25,13 +25,14 @@ class QueueScreen extends StatelessWidget {
     final out = item.output?.trim() ?? '';
     if (item.isBiliUpload && out.isNotEmpty) {
       final isBv = out.toUpperCase().startsWith('BV');
-      final appUri = Uri.parse(
-        isBv ? 'bilibili://video/$out' : 'bilibili://video/$out',
-      );
-      if (await canLaunchUrl(appUri)) {
-        await launchUrl(appUri, mode: LaunchMode.externalApplication);
-        return;
-      }
+      final appUri = Uri.parse('bilibili://video/$out');
+      try {
+        final opened = await launchUrl(
+          appUri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (opened) return;
+      } catch (_) {}
       final webUri = Uri.parse(
         isBv
             ? 'https://www.bilibili.com/video/$out'
@@ -42,6 +43,56 @@ class QueueScreen extends StatelessWidget {
     }
     if (context.mounted) {
       showFlushToast(context, '任务已完成');
+    }
+  }
+
+  Future<void> _confirmClearCompleted(BuildContext context) async {
+    final completedCount = controller.tasks.where((t) => t.isCompleted).length;
+    if (completedCount == 0) {
+      showFlushToast(context, '没有可清空的完成记录');
+      return;
+    }
+    final t = BaoTokens.of(context);
+    final confirmed = await showFlushBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              '确定清空 $completedCount 条已完成记录？',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: t.ink1,
+              ),
+            ),
+          ),
+          FlushTwoActionRow(
+            leftLabel: '取消',
+            onLeftTap: () => Navigator.of(ctx).pop(false),
+            rightLabel: '清空',
+            rightColor: t.red,
+            onRightTap: () => Navigator.of(ctx).pop(true),
+            topBorder: true,
+            bottomBorder: false,
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final cleared = await controller.clearFinishedQueueRecords();
+      if (context.mounted) {
+        showFlushToast(
+          context,
+          cleared > 0 ? '已清空 $cleared 条记录' : '没有可清空的完成记录',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) showFlushToast(context, e.toString());
     }
   }
 
@@ -77,12 +128,7 @@ class QueueScreen extends StatelessWidget {
                     ),
                   ),
                   GestureDetector(
-                    onTap: () async {
-                      await controller.clearFinishedQueueRecords();
-                      if (context.mounted) {
-                        showFlushToast(context, '已清空完成记录');
-                      }
-                    },
+                    onTap: () => _confirmClearCompleted(context),
                     child: Text(
                       '清空完成',
                       style: TextStyle(fontSize: 12.5, color: t.ink3),
@@ -225,10 +271,16 @@ class _ActiveTaskRow extends StatelessWidget {
                 if (item.isError && item.canRestart)
                   GestureDetector(
                     onTap: () async {
-                      await controller.api.restartTask(item.taskId);
-                      await controller.refreshTasksOnly();
-                      if (context.mounted) {
-                        showFlushToast(context, '已恢复续传');
+                      try {
+                        await controller.api.restartTask(item.taskId);
+                        await controller.refreshTasksOnly();
+                        if (context.mounted) {
+                          showFlushToast(context, '已恢复续传');
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          showFlushToast(context, e.toString());
+                        }
                       }
                     },
                     child: Text(

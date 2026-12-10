@@ -76,12 +76,16 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        widget.controller.isAuthenticated) {
+    if (!widget.controller.isAuthenticated) return;
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.setAppForeground(true);
       widget.controller.refreshAll(silent: true);
       // Sense clipboard for copied live stream links automatically on resume
       widget.controller.checkClipboardForLiveUrl();
       widget.controller.checkAppUpdateIfStale();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      widget.controller.setAppForeground(false);
     }
   }
 

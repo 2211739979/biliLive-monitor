@@ -60,6 +60,8 @@ class BaoLiveController extends ChangeNotifier {
 
   bool _booting = true;
   bool _authenticated = false;
+  bool _serverOnline = true;
+  bool _inForeground = true;
   bool _refreshing = false;
   BaoPaletteId _palette = BaoPaletteId.cloudMulti;
 
@@ -121,6 +123,7 @@ class BaoLiveController extends ChangeNotifier {
   // Getters
   bool get isBooting => _booting;
   bool get isAuthenticated => _authenticated;
+  bool get serverOnline => _serverOnline;
   bool get isRefreshing => _refreshing;
   BaoPaletteId get palette => _palette;
   String get serverHost => api.baseUrl;
@@ -161,12 +164,14 @@ class BaoLiveController extends ChangeNotifier {
     DiskSpaceInfo? disk,
     int latencyMs = 38,
     bool loaded = true,
+    bool? serverOnline,
     bool? onboardingSeen,
     AppReleaseInfo? availableUpdate,
   }) {
     _booting = false;
     _authenticated = true;
     _loadedOnce = loaded;
+    if (serverOnline != null) _serverOnline = serverOnline;
     if (onboardingSeen != null) _onboardingSeen = onboardingSeen;
     if (availableUpdate != null) _availableUpdate = availableUpdate;
     _recorders = recorders;
@@ -303,6 +308,7 @@ class BaoLiveController extends ChangeNotifier {
         );
         _serverVersion = check.version;
         _latencyMs = check.latencyMs;
+        _serverOnline = true;
         _authenticated = true;
         _startLiveLoops();
         unawaited(refreshAll());
@@ -311,6 +317,7 @@ class BaoLiveController extends ChangeNotifier {
         _authenticated = false;
       } catch (_) {
         // Keep credentials if network is temporarily unreachable, enter & auto-retry.
+        _serverOnline = false;
         _authenticated = true;
         _startLiveLoops();
       }
@@ -449,6 +456,7 @@ class BaoLiveController extends ChangeNotifier {
 
     _serverVersion = res.version;
     _latencyMs = res.latencyMs;
+    _serverOnline = true;
     _authenticated = true;
     _currentTab = 0;
     _hasBaselineSnapshot = false;
@@ -487,17 +495,26 @@ class BaoLiveController extends ChangeNotifier {
     await _prefs?.remove(_kPasskeyFallback);
   }
 
+  void setAppForeground(bool foreground) {
+    if (_inForeground == foreground) return;
+    _inForeground = foreground;
+    if (!_authenticated) return;
+    _startLiveLoops();
+  }
+
   void _startLiveLoops() {
     _stopLiveLoops();
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 12),
-      (_) => refreshAll(silent: true),
-    );
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_recorders.any((r) => r.isRecording)) {
-        notifyListeners();
-      }
-    });
+    final pollInterval = _inForeground
+        ? const Duration(seconds: 12)
+        : const Duration(seconds: 60);
+    _pollTimer = Timer.periodic(pollInterval, (_) => refreshAll(silent: true));
+    if (_inForeground) {
+      _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (_recorders.any((r) => r.isRecording)) {
+          notifyListeners();
+        }
+      });
+    }
     _taskSse = BaoSseSubscription(
       uriBuilder: api.buildRunningTaskSseUri,
       onData: (_) => refreshTasksOnly(),
@@ -552,8 +569,11 @@ class BaoLiveController extends ChangeNotifier {
 
       final ping = results[0];
       if (ping is (String, int)) {
+        _serverOnline = true;
         if (ping.$1.isNotEmpty) _serverVersion = ping.$1;
         _latencyMs = ping.$2;
+      } else {
+        _serverOnline = false;
       }
       if (results[1] is List<RecorderItem>) {
         final prevById = {for (final r in _recorders) r.id: r};
@@ -823,14 +843,15 @@ class BaoLiveController extends ChangeNotifier {
     return '没有可清理的内容';
   }
 
-  Future<void> clearFinishedQueueRecords() async {
+  Future<int> clearFinishedQueueRecords() async {
     final ids = _tasks
-        .where((t) => t.isCompleted || t.isError)
+        .where((t) => t.isCompleted)
         .map((t) => t.taskId)
         .toList();
-    if (ids.isEmpty) return;
+    if (ids.isEmpty) return 0;
     await api.removeTasksBatch(ids);
     await refreshTasksOnly();
+    return ids.length;
   }
 
   @override

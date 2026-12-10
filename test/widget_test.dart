@@ -540,4 +540,19 @@ void main() {
       expect(find.byType(DanmakuBarrageOverlay), findsOneWidget);
     },
   );
+
+  testWidgets('HomeScreen shows offline badge when server is unreachable', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'baolive.onboarding_seen': true});
+    FlutterSecureStorage.setMockInitialValues({});
+    final c = BaoLiveController();
+    await c.init();
+    c.debugSeed(onboardingSeen: true, serverOnline: false, recorders: const []);
+
+    await tester.pumpWidget(BaoLiveApp(controller: c));
+    await tester.pump();
+
+    expect(find.text('离线 · 点击重试'), findsOneWidget);
+  });
 }

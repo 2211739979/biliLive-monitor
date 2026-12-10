@@ -60,7 +60,9 @@ class HomeScreen extends StatelessWidget {
                           controller.refreshAll();
                           showFlushToast(
                             context,
-                            '服务端 v${controller.serverVersion.isEmpty ? '4.2' : controller.serverVersion} 在线',
+                            controller.serverOnline
+                                ? '服务端 v${controller.serverVersion.isEmpty ? '4.3' : controller.serverVersion} 在线'
+                                : '正在重连服务端…',
                           );
                         },
                         child: Container(
@@ -73,26 +75,40 @@ class HomeScreen extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              StatusDot(color: t.emerald),
-                              const SizedBox(width: 6),
-                              Text(
-                                '在线 · ',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: t.headFg,
-                                ),
+                              StatusDot(
+                                color: controller.serverOnline
+                                    ? t.emerald
+                                    : t.red,
                               ),
-                              Text(
-                                '${controller.latencyMs > 0 ? controller.latencyMs : 18}ms',
-                                style: numStyle(
-                                  TextStyle(
+                              const SizedBox(width: 6),
+                              if (controller.serverOnline) ...[
+                                Text(
+                                  '在线 · ',
+                                  style: TextStyle(
                                     fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: t.headFg,
                                   ),
                                 ),
-                              ),
+                                Text(
+                                  '${controller.latencyMs > 0 ? controller.latencyMs : 18}ms',
+                                  style: numStyle(
+                                    TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.headFg,
+                                    ),
+                                  ),
+                                ),
+                              ] else
+                                Text(
+                                  '离线 · 点击重试',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: t.red,
+                                  ),
+                                ),
                             ],
                           ),
                         ),

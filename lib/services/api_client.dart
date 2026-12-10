@@ -416,6 +416,10 @@ class BaoLiveApiClient {
     await _request('POST', '/recorder/add', jsonBody: body);
   }
 
+  Future<void> deleteRecorder(String id) async {
+    await _request('DELETE', '/recorder/$id');
+  }
+
   // ---------------------------------------------------------------------------
   // Record History & Server VOD Playback
   // ---------------------------------------------------------------------------

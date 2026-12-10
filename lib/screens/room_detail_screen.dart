@@ -375,13 +375,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
 
   Future<void> _openOfficialRoom() async {
     final room = _room;
-    Uri? appUri;
     if (room.providerId.toLowerCase().contains('bili')) {
-      appUri = Uri.parse('bilibili://live/${room.channelId}');
-    }
-    if (appUri != null && await canLaunchUrl(appUri)) {
-      await launchUrl(appUri, mode: LaunchMode.externalApplication);
-      return;
+      final appUri = Uri.parse('bilibili://live/${room.channelId}');
+      try {
+        final opened = await launchUrl(
+          appUri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (opened) return;
+      } catch (_) {}
     }
     final webUrl = room.channelUrl.isNotEmpty
         ? room.channelUrl
@@ -460,12 +462,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     }
   }
 
-  void _openSettings() {
-    openRoomSettingsSheet(
+  Future<void> _openSettings() async {
+    final deleted = await openRoomSettingsSheet(
       context: context,
       controller: widget.controller,
       room: _room,
     );
+    if (deleted == true && mounted) {
+      showFlushToast(context, '已删除「${_room.ownerName}」');
+      Navigator.of(context).pop();
+    }
   }
 
   void _retryCurrentStream() {

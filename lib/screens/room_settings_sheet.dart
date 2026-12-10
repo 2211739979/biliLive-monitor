@@ -7,13 +7,14 @@ import '../theme/flush_theme.dart';
 import '../widgets/flush_primitives.dart';
 
 /// Opens the pure-white per-room settings bottom sheet (auto-record, audio-only,
-/// and live-start notification synced with `GET /recorder/:id`).
-Future<void> openRoomSettingsSheet({
+/// live-start notification synced with `GET /recorder/:id`, and room deletion).
+/// Returns `true` if the room was deleted.
+Future<bool?> openRoomSettingsSheet({
   required BuildContext context,
   required BaoLiveController controller,
   required RecorderItem room,
 }) {
-  return showFlushBottomSheet<void>(
+  return showFlushBottomSheet<bool>(
     context: context,
     builder: (ctx) => RoomSettingsSheet(controller: controller, room: room),
   );
@@ -113,6 +114,55 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
     }
   }
 
+  Future<void> _confirmDeleteRoom() async {
+    if (_saving) return;
+    final t = BaoTokens.of(context);
+    final confirmed = await showFlushBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              '确定删除「${widget.room.ownerName}」？',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: t.ink1,
+              ),
+            ),
+          ),
+          FlushTwoActionRow(
+            leftLabel: '取消',
+            onLeftTap: () => Navigator.of(ctx).pop(false),
+            rightLabel: '删除',
+            rightColor: t.red,
+            onRightTap: () => Navigator.of(ctx).pop(true),
+            topBorder: true,
+            bottomBorder: false,
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      await widget.controller.api.deleteRecorder(widget.room.id);
+      await widget.controller.refreshAll(silent: true);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        showFlushToast(context, e.toString());
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = BaoTokens.of(context);
@@ -135,7 +185,7 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
               ),
             ),
             GestureDetector(
-              onTap: _saving ? null : () => Navigator.of(context).pop(),
+              onTap: _saving ? null : () => Navigator.of(context).pop(false),
               child: Text(
                 _saving ? '保存中…' : (_loadingConfig ? '读取中…' : '完成'),
                 style: TextStyle(
@@ -163,8 +213,26 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
         _SettingSwitchRow(
           title: '开播提醒',
           value: _notify,
-          hasBorder: false,
+          hasBorder: true,
           onTap: () => _applyPatch(notify: !_notify),
+        ),
+        InkWell(
+          onTap: _saving ? null : _confirmDeleteRoom,
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 15, bottom: 4),
+              child: Text(
+                '删除直播间',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: t.red,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
