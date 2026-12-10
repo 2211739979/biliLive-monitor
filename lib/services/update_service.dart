@@ -156,6 +156,15 @@ class UpdateService {
     final dir = Directory(dirPath);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
+    } else {
+      // Clean stale APKs from previous updates so cache doesn't grow unbounded.
+      try {
+        await for (final entity in dir.list()) {
+          if (entity is File && entity.path.toLowerCase().endsWith('.apk')) {
+            await entity.delete();
+          }
+        }
+      } catch (_) {}
     }
     final targetPath = '$dirPath/biliLive-monitor-${release.version}.apk';
 

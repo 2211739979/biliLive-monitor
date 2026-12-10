@@ -37,6 +37,7 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
   String? _sessionId;
   String? _authUrl;
   String? _statusHint;
+  bool _hasError = false;
   Timer? _pollTimer;
 
   @override
@@ -48,11 +49,18 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
     super.dispose();
   }
 
-  Future<String?> _ensureAuthSession() async {
-    if (_authUrl != null && _authUrl!.isNotEmpty) return _authUrl;
+  Future<String?> _ensureAuthSession({bool reset = false}) async {
+    if (!reset && _authUrl != null && _authUrl!.isNotEmpty) return _authUrl;
+    _pollTimer?.cancel();
+    if (_sessionId != null) {
+      unawaited(widget.controller.api.cancelBiliLogin(_sessionId!));
+      _sessionId = null;
+    }
     setState(() {
       _starting = true;
+      _authUrl = null;
       _statusHint = null;
+      _hasError = false;
     });
     try {
       final session = await widget.controller.api.startBiliLogin();
@@ -63,7 +71,12 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
       setState(() {});
       return session.url;
     } catch (e) {
-      if (mounted) setState(() => _statusHint = e.toString());
+      if (mounted) {
+        setState(() {
+          _hasError = true;
+          _statusHint = e.toString();
+        });
+      }
       return null;
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -83,9 +96,16 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
           if (!mounted) return;
           Navigator.of(context).pop();
           showFlushToast(context, '授权成功');
-        } else if (res.status == 'error' &&
-            (res.failReason?.isNotEmpty ?? false)) {
-          setState(() => _statusHint = res.failReason);
+        } else if (res.status == 'error') {
+          _pollTimer?.cancel();
+          _sessionId = null;
+          setState(() {
+            _hasError = true;
+            _authUrl = null;
+            _statusHint = (res.failReason?.isNotEmpty ?? false)
+                ? res.failReason
+                : '二维码已失效';
+          });
         } else if (res.status == 'scan' &&
             (res.message?.contains('已扫码') ?? false)) {
           setState(() => _statusHint = res.message);
@@ -230,34 +250,43 @@ class _BiliAuthSheetBodyState extends State<_BiliAuthSheetBody> {
                             size: 126,
                             backgroundColor: Colors.white,
                           )
-                        : SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.8,
-                              color: t.navActive,
-                            ),
-                          ),
+                        : (_hasError
+                              ? Text(
+                                  '已失效',
+                                  style: TextStyle(fontSize: 12, color: t.ink3),
+                                )
+                              : SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                    color: t.navActive,
+                                  ),
+                                )),
                   ),
                   const SizedBox(height: 10),
                   Text(
                     _statusHint ?? '用 B站 App 扫码',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: t.ink2),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _hasError ? t.red : t.ink2,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
           FlushTwoActionRow(
-            leftLabel: '关闭',
+            leftLabel: '刷新二维码',
             leftColor: t.ink2,
-            onLeftTap: () => Navigator.of(context).pop(),
+            onLeftTap: _starting ? null : () => _ensureAuthSession(reset: true),
             rightLabel: '本机授权',
             onRightTap: () => setState(() => _qrMode = false),
             topBorder: true,
             bottomBorder: false,
             verticalPadding: 14,
+            busySide: _starting ? 0 : null,
           ),
         ] else ...[
           if (_statusHint != null)

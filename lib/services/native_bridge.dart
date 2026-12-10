@@ -97,6 +97,13 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  Future<void> setKeepScreenOn(bool enabled) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod<bool>('setKeepScreenOn', {'enabled': enabled});
+    } catch (_) {}
+  }
+
   Future<String?> getCacheDirPath() async {
     if (!Platform.isAndroid) return null;
     try {

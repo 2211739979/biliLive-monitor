@@ -62,6 +62,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   RecordHistoryEntry? _activeVod;
   int _speedIdx = 0;
   int? _actionBusySide;
+  bool _wasIdle = false;
 
   RecorderItem get _room {
     return widget.controller.recorders.firstWhere(
@@ -76,14 +77,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     _eqAnim = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 950),
-    )..repeat(reverse: true);
+    );
 
     final room = _room;
-    if (room.runStatus == RoomRunStatus.idle) {
+    _wasIdle = room.runStatus == RoomRunStatus.idle;
+    if (_wasIdle) {
       _subTab = 1;
     } else {
       _connectLiveStream();
     }
+    widget.controller.addListener(_onControllerUpdated);
     NativeBridge.instance.pipMode.addListener(_onPipChanged);
     _subscribeDanmaku();
     _loadHistoryAndDiagnosis();
@@ -92,8 +95,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
   @override
   void dispose() {
     _hudTimer?.cancel();
+    widget.controller.removeListener(_onControllerUpdated);
     NativeBridge.instance.pipMode.removeListener(_onPipChanged);
     NativeBridge.instance.setAutoPiP(false);
+    NativeBridge.instance.setKeepScreenOn(false);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
     _danmaSse?.dispose();
@@ -101,6 +106,35 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     _videoCtrl?.dispose();
     _eqAnim.dispose();
     super.dispose();
+  }
+
+  void _syncKeepScreenOn() {
+    final vc = _videoCtrl;
+    final watchingVideo =
+        !_audioOnly &&
+        vc != null &&
+        vc.value.isInitialized &&
+        vc.value.isPlaying &&
+        _streamError == null;
+    unawaited(NativeBridge.instance.setKeepScreenOn(watchingVideo));
+  }
+
+  void _onControllerUpdated() {
+    if (!mounted) return;
+    final isIdleNow = _room.runStatus == RoomRunStatus.idle;
+    // If the streamer goes live while the user is waiting inside the room,
+    // automatically pull the live stream instead of staying stuck on idle.
+    if (_wasIdle &&
+        !isIdleNow &&
+        _activeVod == null &&
+        _videoCtrl == null &&
+        !_loadingStream) {
+      _wasIdle = false;
+      setState(() => _subTab = 0);
+      unawaited(_connectLiveStream());
+      return;
+    }
+    _wasIdle = isIdleNow;
   }
 
   void _onPipChanged() {
@@ -146,9 +180,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     if (vc.value.isPlaying) {
       await vc.pause();
       _hudTimer?.cancel();
+      _syncKeepScreenOn();
       if (mounted) setState(() => _showHud = true);
     } else {
       await vc.play();
+      _syncKeepScreenOn();
       if (mounted) _keepHudVisible();
     }
   }
@@ -325,9 +361,21 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
     }
     ctrl.addListener(() {
       syncPipSize();
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      if (ctrl.value.hasError && _streamError == null) {
+        _hudTimer?.cancel();
+        setState(() {
+          _streamError = '播放中断';
+          _showHud = true;
+        });
+        _syncKeepScreenOn();
+        return;
+      }
+      _syncKeepScreenOn();
+      setState(() {});
     });
     if (mounted) {
+      _syncKeepScreenOn();
       setState(() => _showHud = true);
       _armHudAutoHide();
     }
@@ -344,13 +392,20 @@ class _RoomDetailScreenState extends State<RoomDetailScreen>
       _lastPipSize = null;
       old?.dispose();
       NativeBridge.instance.setAutoPiP(false);
+      NativeBridge.instance.setKeepScreenOn(false);
     }
   }
 
   void _toggleAudioOnly() {
     final next = !_audioOnly;
     if (next && _isFullscreen) unawaited(_exitFullscreen());
+    if (next) {
+      _eqAnim.repeat(reverse: true);
+    } else {
+      _eqAnim.stop();
+    }
     setState(() => _audioOnly = next);
+    _syncKeepScreenOn();
     NativeBridge.instance.setAutoPiP(
       !_audioOnly && _videoCtrl != null,
       videoSize: _videoCtrl?.value.size,

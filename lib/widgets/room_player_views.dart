@@ -228,10 +228,14 @@ class RoomPlayerViewport extends StatelessWidget {
                   ),
                 ),
 
-              if (!initialized)
+              if (!initialized || streamError != null)
                 IgnorePointer(
                   ignoring: streamError == null,
-                  child: Center(
+                  child: Container(
+                    color: initialized && streamError != null
+                        ? const Color(0x8A000000)
+                        : null,
+                    alignment: Alignment.center,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
