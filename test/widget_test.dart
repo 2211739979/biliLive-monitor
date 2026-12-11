@@ -611,9 +611,56 @@ void main() {
       expect(tokens.headBg, const Color(0xFF0C0C0E));
       expect(tokens.canvas, const Color(0xFF19191B));
       expect(tokens.sheetRim, isNotNull);
+      expect(tokens.blue, const Color(0xFF55A7EF));
+      expect(tokens.violet, const Color(0xFFAD90ED));
+      expect(tokens.emerald, const Color(0xFF40BF93));
+      expect(tokens.amber, const Color(0xFFE6B35F));
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('baolive.appearance'), 'dark');
+    },
+  );
+
+  testWidgets(
+    'Home appearance button toggles both ways without changing palette',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'baolive.onboarding_seen': true,
+        'baolive.appearance': 'light',
+        'baolive.palette': 'apricot-multi',
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final c = BaoLiveController();
+      await c.init();
+      c.debugSeed(onboardingSeen: true, recorders: const []);
+      await tester.pumpWidget(BaoLiveApp(controller: c));
+      await tester.pumpAndSettle();
+
+      final toggle = find.byKey(const ValueKey('home-appearance-toggle'));
+      final prefs = await SharedPreferences.getInstance();
+      for (final expected in [
+        BaoAppearanceMode.dark,
+        BaoAppearanceMode.light,
+        BaoAppearanceMode.dark,
+      ]) {
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(c.appearance, expected);
+        expect(prefs.getString('baolive.appearance'), expected.key);
+        expect(c.palette, BaoPaletteId.apricotMulti);
+      }
+
+      // Follow-system dark should toggle into explicit light, not cycle palettes.
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      c.setAppearance(BaoAppearanceMode.system);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(c.appearance, BaoAppearanceMode.light);
+      expect(c.palette, BaoPaletteId.apricotMulti);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
     },
   );
 

@@ -96,14 +96,14 @@ class _BareIconPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     Paint accentStroke(Color c, [double w = 1.85]) => Paint()
-      ..color = (tokens.isDark && primaryOverride == null) ? primary : c
+      ..color = c
       ..style = PaintingStyle.stroke
       ..strokeWidth = tokens.isDark ? 1.65 : w
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     Paint fill(Color c) => Paint()
-      ..color = (tokens.isDark && primaryOverride == null) ? primary : c
+      ..color = c
       ..style = PaintingStyle.fill;
 
     switch (kind) {

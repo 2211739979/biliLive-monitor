@@ -223,7 +223,6 @@ class _ActiveTaskRowState extends State<_ActiveTaskRow> {
   Color _accentColor(BaoTokens t) {
     if (item.isError) return t.red;
     if (item.isPaused) return t.amber;
-    if (t.isDark) return t.navActive;
     if (item.isBiliUpload) return t.violet;
     if (item.isEncoding) return t.blue;
     return t.emerald;
@@ -455,11 +454,7 @@ class _QueueBareIconBtn extends StatelessWidget {
           width: 28,
           height: 24,
           child: Center(
-            child: BareDuotoneIcon(
-              kind,
-              size: 16,
-              primaryOverride: color,
-            ),
+            child: BareDuotoneIcon(kind, size: 16, primaryOverride: color),
           ),
         ),
       ),
@@ -526,7 +521,7 @@ class _CompletedTaskRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: t.isDark ? t.ink2 : t.emerald,
+                color: t.emerald,
               ),
             ),
           ],

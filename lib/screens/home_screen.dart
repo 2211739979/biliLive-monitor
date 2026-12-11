@@ -114,17 +114,17 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                       GestureDetector(
+                        key: const ValueKey('home-appearance-toggle'),
                         onTap: () {
-                          if (t.isDark) {
-                            controller.setAppearance(BaoAppearanceMode.light);
-                            showFlushToast(context, '已切换至浅色模式');
-                          } else {
-                            controller.cyclePalette();
-                            showFlushToast(
-                              context,
-                              '已切换至${controller.palette.label}',
-                            );
-                          }
+                          controller.setAppearance(
+                            t.isDark
+                                ? BaoAppearanceMode.light
+                                : BaoAppearanceMode.dark,
+                          );
+                          showFlushToast(
+                            context,
+                            t.isDark ? '已切换至浅色模式' : '已切换至深色模式',
+                          );
                         },
                         child: Container(
                           height: 27,
@@ -195,14 +195,14 @@ class HomeScreen extends StatelessWidget {
                           _HeroMetricPair(
                             value: '${controller.activeQueueCount}',
                             label: '队列',
-                            valueColor: t.isDark ? t.ink1 : t.blue,
+                            valueColor: t.blue,
                             labelColor: t.headMuted,
                           ),
                           const SizedBox(width: 18),
                           _HeroMetricPair(
                             value: freeText,
                             label: '可用',
-                            valueColor: t.isDark ? t.ink1 : t.emerald,
+                            valueColor: t.emerald,
                             labelColor: t.headMuted,
                           ),
                         ],
@@ -427,7 +427,7 @@ class HomeScreen extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: t.isDark ? t.ink2 : t.blue,
+                                      color: t.blue,
                                     ),
                                   ),
                                 ),
@@ -568,7 +568,7 @@ class _QuickBareAction extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: t.ink1,
+                  color: _actionColor(t, icon),
                 ),
               ),
             ],
@@ -576,5 +576,20 @@ class _QuickBareAction extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Color _actionColor(BaoTokens tokens, BareIconKind kind) {
+    switch (kind) {
+      case BareIconKind.add:
+        return tokens.blue;
+      case BareIconKind.retry:
+        return tokens.orange;
+      case BareIconKind.check:
+        return tokens.emerald;
+      case BareIconKind.clean:
+        return tokens.violet;
+      default:
+        return tokens.ink1;
+    }
   }
 }

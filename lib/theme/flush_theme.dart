@@ -191,7 +191,7 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
 
   /// Native neutral dark mode (Hierarchy B: recessed deep black #0C0C0E header
   /// + gently elevated #19191B curved sheet with subtle specular top rim,
-  /// monochrome bare icons and restrained status accents).
+  /// semantic colored bare icons and status text).
   static const dark = BaoTokens(
     paletteId: BaoPaletteId.cloudMulti,
     isDark: true,
@@ -208,13 +208,13 @@ class BaoTokens extends ThemeExtension<BaoTokens> {
     ink1: Color(0xE6FFFFFF),
     ink2: Color(0x8FFFFFFF),
     ink3: Color(0x57FFFFFF),
-    navActive: Color(0xEBFFFFFF),
-    red: Color(0xFFE05858),
-    blue: Color(0xD6FFFFFF),
-    violet: Color(0xBAFFFFFF),
-    emerald: Color(0xFF38B37A),
-    orange: Color(0xFFE09145),
-    amber: Color(0xFFD99B38),
+    navActive: Color(0xFF39B6A5),
+    red: Color(0xFFEF7976),
+    blue: Color(0xFF55A7EF),
+    violet: Color(0xFFAD90ED),
+    emerald: Color(0xFF40BF93),
+    orange: Color(0xFFEC9C55),
+    amber: Color(0xFFE6B35F),
     pink: Color(0xFFDF6C96),
     playerBg: Color(0xFF08080A),
     mask: Color(0xA6000000),

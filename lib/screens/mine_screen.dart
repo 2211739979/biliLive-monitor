@@ -228,9 +228,7 @@ class MineScreen extends StatelessWidget {
                           TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: (t.isDark && isOnline)
-                                ? t.ink2
-                                : serverStatusColor,
+                            color: serverStatusColor,
                           ),
                         ),
                       ),
@@ -252,10 +250,8 @@ class MineScreen extends StatelessWidget {
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: biliUser == null
-                              ? (t.isDark ? t.ink3 : t.blue)
-                              : (biliExpiring
-                                    ? t.amber
-                                    : (t.isDark ? t.ink2 : t.emerald)),
+                              ? t.blue
+                              : (biliExpiring ? t.amber : t.emerald),
                         ),
                       ),
                       onTap: () => openBiliAuthSheet(
@@ -280,10 +276,8 @@ class MineScreen extends StatelessWidget {
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: douyuUser == null
-                              ? (t.isDark ? t.ink3 : t.blue)
-                              : (douyuExpiring
-                                    ? t.amber
-                                    : (t.isDark ? t.ink2 : t.emerald)),
+                              ? t.blue
+                              : (douyuExpiring ? t.amber : t.emerald),
                         ),
                       ),
                       onTap: () => openDouyuAuthSheet(
@@ -328,7 +322,7 @@ class MineScreen extends StatelessWidget {
                                     color:
                                         controller.appearance ==
                                             BaoAppearanceMode.values[i]
-                                        ? (t.isDark ? t.ink1 : t.navActive)
+                                        ? t.navActive
                                         : t.ink3,
                                   ),
                                 ),
