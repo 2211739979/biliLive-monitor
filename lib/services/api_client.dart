@@ -249,22 +249,39 @@ class BaoLiveApiClient {
   }
 
   Future<List<RecorderItem>> getRecorders({bool fetchLiveInfo = false}) async {
-    final raw = await _request(
-      'GET',
-      '/recorder/list',
-      query: {'page': '1', 'pageSize': '100'},
-    );
-    final payload = _unwrapPayload(raw);
-    List<dynamic> list = const [];
-    if (payload is Map<String, dynamic> && payload['data'] is List) {
-      list = payload['data'] as List<dynamic>;
-    } else if (payload is List) {
-      list = payload;
+    const pageSize = 100;
+    final items = <RecorderItem>[];
+    final seenIds = <String>{};
+    for (var page = 1; ; page++) {
+      final raw = await _request(
+        'GET',
+        '/recorder/list',
+        query: {'page': '$page', 'pageSize': '$pageSize'},
+      );
+      final payload = _unwrapPayload(raw);
+      final rows = payload is Map ? payload['data'] : payload;
+      if (rows is! List) {
+        throw const ApiEndpointException('房间列表格式异常');
+      }
+      final pagination = payload is Map ? payload['pagination'] : null;
+      final total = pagination is Map
+          ? int.tryParse('${pagination['total']}')
+          : null;
+      final previousCount = items.length;
+      for (final row in rows.whereType<Map<String, dynamic>>()) {
+        final room = RecorderItem.fromJson(row);
+        if (seenIds.add(room.id)) items.add(room);
+      }
+      // Older servers may omit pagination or ignore the page parameter.
+      if (total != null && items.length >= total) break;
+      if (items.length == previousCount) {
+        if (total != null) {
+          throw const ApiEndpointException('房间列表未加载完整');
+        }
+        break;
+      }
+      if (total == null && rows.length < pageSize) break;
     }
-    final items = list
-        .whereType<Map<String, dynamic>>()
-        .map(RecorderItem.fromJson)
-        .toList();
 
     // `/recorder/manager/live-info` is NOT cached on biliLive-tools: each call
     // hits upstream Douyin/Bilibili APIs for every room. Only invoke it on
