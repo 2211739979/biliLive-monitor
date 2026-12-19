@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'models/baolive_models.dart';
 import 'screens/home_screen.dart';
+import 'screens/files_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/mine_screen.dart';
 import 'screens/queue_screen.dart';
@@ -181,7 +182,10 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
     if (c.isBooting) {
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: t.systemOverlayStyle,
-        child: Scaffold(backgroundColor: t.canvas, body: const SizedBox.expand()),
+        child: Scaffold(
+          backgroundColor: t.canvas,
+          body: const SizedBox.expand(),
+        ),
       );
     }
 
@@ -199,11 +203,12 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
     }
 
     final body = IndexedStack(
-      index: c.currentTab.clamp(0, 3),
+      index: c.currentTab.clamp(0, 4),
       children: [
         HomeScreen(controller: c, onOpenRoom: _openRoomDetail),
         RoomsScreen(controller: c, onOpenRoom: _openRoomDetail),
         QueueScreen(controller: c),
+        FilesScreen(controller: c, active: c.currentTab == 3),
         MineScreen(
           controller: c,
           onOpenServerSwitch: () => setState(() => _switchingServer = true),
@@ -256,13 +261,21 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
                   onTap: () => c.setTab(2),
                 ),
                 _BottomNavCell(
+                  label: '文件',
+                  active: c.currentTab == 3,
+                  icon: BareIconKind.tabFiles,
+                  activeIcon: BareIconKind.tabFilesActive,
+                  showAlertDot: false,
+                  onTap: () => c.setTab(3),
+                ),
+                _BottomNavCell(
                   key: TourTargets.mineTab,
                   label: '我的',
-                  active: c.currentTab == 3,
+                  active: c.currentTab == 4,
                   icon: BareIconKind.tabMine,
                   activeIcon: BareIconKind.tabMineActive,
                   showAlertDot: c.hasAccountWarning || c.hasAppUpdate,
-                  onTap: () => c.setTab(3),
+                  onTap: () => c.setTab(4),
                 ),
               ],
             ),

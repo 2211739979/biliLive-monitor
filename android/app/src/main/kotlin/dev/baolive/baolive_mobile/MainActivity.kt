@@ -1,5 +1,6 @@
 package dev.baolive.baolive_mobile
 
+import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,6 +11,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.util.Rational
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
@@ -19,6 +21,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.net.URI
 
 class MainActivity : FlutterActivity() {
     private val channelName = "dev.baolive/native"
@@ -128,6 +131,16 @@ class MainActivity : FlutterActivity() {
                     val filePath = call.argument<String>("path") ?: ""
                     result.success(launchApkInstaller(filePath))
                 }
+                "downloadServerFile" -> {
+                    val url = call.argument<String>("url")
+                    val authorization = call.argument<String>("authorization")
+                    val fileName = call.argument<String>("fileName")
+                    if (url == null || authorization == null || fileName == null) {
+                        result.error("invalid_arguments", "Download arguments are required.", null)
+                    } else {
+                        downloadServerFile(url, authorization, fileName, result)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -137,6 +150,57 @@ class MainActivity : FlutterActivity() {
         super.onUserLeaveHint()
         if (autoPipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             enterSystemPip()
+        }
+    }
+
+    private fun downloadServerFile(
+        url: String,
+        authorization: String,
+        fileName: String,
+        result: MethodChannel.Result
+    ) {
+        val uri = try {
+            val parsed = URI(url)
+            require(parsed.scheme.equals("http", ignoreCase = true) ||
+                parsed.scheme.equals("https", ignoreCase = true))
+            require(!parsed.host.isNullOrBlank() && parsed.rawUserInfo == null)
+            require(parsed.port == -1 || parsed.port in 1..65535)
+            Uri.parse(url)
+        } catch (_: Exception) {
+            result.error("invalid_arguments", "A valid HTTP or HTTPS URL without user info is required.", null)
+            return
+        }
+        if (authorization.isBlank() || authorization.any { Character.isISOControl(it) }) {
+            result.error("invalid_arguments", "A valid Authorization header is required.", null)
+            return
+        }
+        val safeName = fileName.map {
+            if (it == '/' || it == '\\' || Character.isISOControl(it)) '_' else it
+        }.joinToString("").trim { it.isWhitespace() || it == '.' }.ifEmpty { "download" }
+
+        try {
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+                ?: throw IllegalStateException()
+            val request = DownloadManager.Request(uri)
+                .addRequestHeader("Authorization", authorization)
+                .setTitle(safeName)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+            } else {
+                if (getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) == null) {
+                    throw IllegalStateException()
+                }
+                request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, safeName)
+            }
+            // DownloadManager validates the HTTP response asynchronously. A queue
+            // ID does not mean the transfer succeeded (e.g. HTTP 401/404 can fail later).
+            val downloadId = manager.enqueue(request)
+            if (downloadId <= 0) throw IllegalStateException()
+            result.success(true)
+        } catch (_: Exception) {
+            // Never return exception text: it may contain the URL or credentials.
+            result.error("download_failed", "The system could not queue the download.", null)
         }
     }
 

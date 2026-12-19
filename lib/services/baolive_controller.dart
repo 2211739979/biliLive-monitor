@@ -36,8 +36,8 @@ class SentinelSummary {
 /// Central `ChangeNotifier` micro-kernel controller (BaoCode WorkbenchServices style).
 /// Zero reflection, zero codegen, surgical UI rebuilds.
 class BaoLiveController extends ChangeNotifier {
-  BaoLiveController() {
-    api = BaoLiveApiClient(onUnauthorized: _handleUnauthorized);
+  BaoLiveController({BaoLiveApiClient? apiClient}) {
+    api = apiClient ?? BaoLiveApiClient(onUnauthorized: _handleUnauthorized);
   }
 
   late final BaoLiveApiClient api;
@@ -85,7 +85,7 @@ class BaoLiveController extends ChangeNotifier {
   String _dismissedUpdateVersion = '';
   DateTime? _lastUpdateCheckAt;
 
-  int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:我的
+  int _currentTab = 0; // 0:首页, 1:录制, 2:队列, 3:文件, 4:我的
   String _roomFilter = 'all'; // 'all' | 'rec' | 'idle'
   String _queueFilter = 'all'; // 'all' | 'run' | 'done'
   String? _expandedTaskId;
@@ -255,7 +255,7 @@ class BaoLiveController extends ChangeNotifier {
           message:
               '${u.platform == 'bili' ? 'B站' : '斗鱼'}账号 ${u.name} 剩 ${days.clamp(0, 99)} 天过期',
           actionLabel: '续期 ›',
-          targetTab: 3,
+          targetTab: 4,
         );
       }
     }
@@ -264,7 +264,7 @@ class BaoLiveController extends ChangeNotifier {
         isNormal: false,
         message: '服务器可用磁盘仅剩 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB',
         actionLabel: '清理 ›',
-        targetTab: 3,
+        targetTab: 4,
       );
     }
     return const SentinelSummary(
@@ -404,7 +404,7 @@ class BaoLiveController extends ChangeNotifier {
   }
 
   void setTab(int idx) {
-    if (_currentTab == idx) return;
+    if (idx < 0 || idx > 4 || _currentTab == idx) return;
     _currentTab = idx;
     triggerHaptic();
     notifyListeners();
@@ -691,7 +691,7 @@ class BaoLiveController extends ChangeNotifier {
           id: 9002,
           title: '${u.platform == 'bili' ? 'B站' : '斗鱼'}账号即将过期',
           body: '${u.name} 登录即将过期',
-          route: 'tab:3',
+          route: 'tab:mine',
         );
       } else if (expiring.isEmpty) {
         _notifiedCookieExpiring = false;
@@ -705,7 +705,7 @@ class BaoLiveController extends ChangeNotifier {
           id: 9001,
           title: '服务器磁盘空间不足',
           body: '剩余 ${_diskSpace!.freeGb.toStringAsFixed(1)} GB',
-          route: 'tab:3',
+          route: 'tab:mine',
         );
       } else if (_diskSpace!.freeGb >= 20) {
         _notifiedLowDisk = false;
@@ -715,8 +715,10 @@ class BaoLiveController extends ChangeNotifier {
 
   void _handleNotificationRoute(String route) {
     if (route.startsWith('tab:')) {
-      final idx = int.tryParse(route.substring(4));
-      if (idx != null && idx >= 0 && idx <= 3) {
+      // Keep old account/disk notifications (tab:3) pointing to Mine.
+      final target = route.substring(4);
+      final idx = target == 'mine' || target == '3' ? 4 : int.tryParse(target);
+      if (idx != null && idx >= 0 && idx <= 4) {
         _currentTab = idx;
         notifyListeners();
       }

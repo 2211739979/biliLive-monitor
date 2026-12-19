@@ -598,7 +598,7 @@ void main() {
       await tester.pumpWidget(BaoLiveApp(controller: c));
       await tester.pump();
 
-      c.setTab(3);
+      c.setTab(4);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('深色'));

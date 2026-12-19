@@ -113,6 +113,35 @@ class NativeBridge {
     }
   }
 
+  /// Queues an authenticated Android download or exports a file on iOS.
+  ///
+  /// Returns false only when the iOS export picker is cancelled. Invalid input,
+  /// download/export failures, and unsupported platforms throw instead. Android
+  /// success confirms queueing, not completion of the background download.
+  Future<bool> downloadServerFile({
+    required String url,
+    required String authorization,
+    required String fileName,
+  }) async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      throw UnsupportedError('Native file downloads require Android or iOS.');
+    }
+    final result = await _ch.invokeMethod<bool>('downloadServerFile', {
+      'url': url,
+      'authorization': authorization,
+      'fileName': fileName,
+    });
+    if (result == null) {
+      throw PlatformException(
+        code: 'download_failed',
+        message: 'The native download returned no result.',
+      );
+    }
+    return result;
+  }
+
   Future<bool> installApk(String filePath) async {
     if (!Platform.isAndroid) return false;
     try {

@@ -32,6 +32,10 @@ enum BareIconKind {
   tabRoomsActive,
   tabQueue,
   tabQueueActive,
+  tabFiles,
+  tabFilesActive,
+  fileVideo,
+  fileText,
   tabMine,
   tabMineActive,
   taskPause,
@@ -107,6 +111,64 @@ class _BareIconPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     switch (kind) {
+      case BareIconKind.tabFiles:
+      case BareIconKind.tabFilesActive:
+        canvas.drawPath(
+          Path()
+            ..moveTo(3, 7)
+            ..lineTo(3, 19)
+            ..lineTo(21, 19)
+            ..lineTo(21, 7)
+            ..lineTo(12, 7)
+            ..lineTo(10, 4)
+            ..lineTo(3, 4)
+            ..close(),
+          strokeMain,
+        );
+        canvas.drawLine(
+          const Offset(7, 12),
+          const Offset(17, 12),
+          accentStroke(
+            kind == BareIconKind.tabFilesActive
+                ? tokens.navActive
+                : tokens.blue,
+          ),
+        );
+        break;
+      case BareIconKind.fileVideo:
+      case BareIconKind.fileText:
+        canvas.drawPath(
+          Path()
+            ..moveTo(5, 3)
+            ..lineTo(14, 3)
+            ..lineTo(19, 8)
+            ..lineTo(19, 21)
+            ..lineTo(5, 21)
+            ..close(),
+          strokeMain,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(14, 3)
+            ..lineTo(14, 8)
+            ..lineTo(19, 8),
+          strokeMain,
+        );
+        if (kind == BareIconKind.fileVideo) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(10, 11)
+              ..lineTo(15, 14)
+              ..lineTo(10, 17)
+              ..close(),
+            accentStroke(tokens.blue),
+          );
+        } else {
+          final p = accentStroke(tokens.emerald);
+          canvas.drawLine(const Offset(9, 12), const Offset(15, 12), p);
+          canvas.drawLine(const Offset(9, 16), const Offset(13, 16), p);
+        }
+        break;
       case BareIconKind.add:
         canvas.drawRRect(
           RRect.fromRectAndRadius(

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models/baolive_models.dart';
+import '../models/server_files.dart';
 
 class ApiAuthException implements Exception {
   const ApiAuthException([this.message = '访问密码不对或已失效']);
@@ -38,6 +39,8 @@ class BaoLiveApiClient {
 
   String _baseUrl = '';
   String _passkey = '';
+  int _configurationRevision = 0;
+  int get configurationRevision => _configurationRevision;
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 8);
 
@@ -46,6 +49,7 @@ class BaoLiveApiClient {
   bool get isConfigured => _baseUrl.isNotEmpty && _passkey.isNotEmpty;
 
   void configure({required String baseUrl, required String passkey}) {
+    _configurationRevision++;
     _baseUrl = normalizeHost(baseUrl);
     _passkey = passkey.trim();
   }
@@ -470,6 +474,104 @@ class BaoLiveApiClient {
     return const [];
   }
 
+  // File-browser endpoints return their payload directly (not recorder envelopes).
+  Future<ServerFileListing> listFiles([String? path]) async {
+    final raw = await _request(
+      'GET',
+      '/files/list',
+      query: {if (path != null && path.isNotEmpty) 'path': path},
+    );
+    if (raw is! Map<String, dynamic>) {
+      throw const ApiEndpointException('文件列表格式异常');
+    }
+    try {
+      return ServerFileListing.fromJson(raw);
+    } catch (_) {
+      throw const ApiEndpointException('文件列表格式异常');
+    }
+  }
+
+  Future<Uri> createFileDownload(String path) async {
+    final revision = _configurationRevision;
+    final raw = await _request(
+      'POST',
+      '/files/download',
+      jsonBody: {'path': path},
+    );
+    if (revision != _configurationRevision) {
+      throw const ApiEndpointException('服务器已切换');
+    }
+    final id = raw is Map ? raw['fileId'] : null;
+    if (id is! String || id.isEmpty) {
+      throw const ApiEndpointException('无法创建下载');
+    }
+    return Uri.parse('$_baseUrl/assets/download/${Uri.encodeComponent(id)}');
+  }
+
+  Future<Uri> resolveFileVideo(String path) async {
+    final revision = _configurationRevision;
+    final raw = await _request(
+      'POST',
+      '/common/applyVideoId',
+      jsonBody: {'videoPath': path},
+    );
+    if (revision != _configurationRevision) {
+      throw const ApiEndpointException('服务器已切换');
+    }
+    final id = raw is Map ? raw['videoId'] : null;
+    if (id is! String || id.isEmpty) {
+      throw const ApiEndpointException('无法打开视频');
+    }
+    return Uri.parse('$_baseUrl/common/video/${Uri.encodeComponent(id)}');
+  }
+
+  Future<void> deleteFile(String path) async {
+    final raw = await _request(
+      'POST',
+      '/files/delete',
+      jsonBody: {'path': path},
+    );
+    if (raw is! Map || raw['path'] != path || raw['message'] != '删除成功') {
+      throw const ApiEndpointException('服务器未确认删除成功');
+    }
+  }
+
+  /// Text only, capped at 512 KiB; never buffers an entire recording or XML dump.
+  Future<String> previewFileText(String path) async {
+    final revision = _configurationRevision;
+    final authorization = _passkey;
+    final uri = await createFileDownload(path);
+    if (revision != _configurationRevision) {
+      throw const ApiEndpointException('服务器已切换');
+    }
+    final req = await _http.getUrl(uri);
+    req.followRedirects = false;
+    req.headers.set('Authorization', authorization);
+    final res = await req.close().timeout(const Duration(seconds: 15));
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      await res.drain<void>();
+      onUnauthorized?.call();
+      throw const ApiAuthException();
+    }
+    if (res.statusCode != 200) {
+      await res.drain<void>();
+      throw const ApiEndpointException('无法读取弹幕');
+    }
+    const limit = 512 * 1024;
+    final bytes = <int>[];
+    var truncated = false;
+    await for (final chunk in res.timeout(const Duration(seconds: 15))) {
+      final remaining = limit - bytes.length;
+      if (chunk.length > remaining) {
+        bytes.addAll(chunk.take(remaining));
+        truncated = true;
+        break;
+      }
+      bytes.addAll(chunk);
+    }
+    return '${utf8.decode(bytes, allowMalformed: true)}${truncated ? '\n\n…仅预览前 512 KB，完整内容请下载' : ''}';
+  }
+
   Future<String?> resolveVodPlayUrl(RecordHistoryEntry entry) async {
     if (entry.videoFilePath != null && entry.videoFilePath!.isNotEmpty) {
       final applied = await _request(
@@ -500,15 +602,31 @@ class BaoLiveApiClient {
   // Task Queue Endpoints (`/task/*`)
   // ---------------------------------------------------------------------------
 
-  Future<List<QueueTaskItem>> getTasks() async {
+  Future<List<QueueTaskItem>> getTasks({bool strictResponse = false}) async {
     final data = await _request('GET', '/task');
     if (data is Map<String, dynamic> && data['list'] is List) {
+      if (strictResponse &&
+          (data['list'] as List).any(
+            (row) =>
+                row is! Map<String, dynamic> ||
+                ![
+                  'pending',
+                  'running',
+                  'paused',
+                  'completed',
+                  'error',
+                  'canceled',
+                ].contains(row['status']),
+          )) {
+        throw const ApiEndpointException('无法确认队列状态');
+      }
       final raw = (data['list'] as List<dynamic>)
           .whereType<Map<String, dynamic>>()
           .map(QueueTaskItem.fromJson)
           .toList();
       return QueueTaskItem.groupByPid(raw);
     }
+    if (strictResponse) throw const ApiEndpointException('无法确认队列状态');
     return const [];
   }
 
