@@ -307,7 +307,7 @@ class HomeScreen extends StatelessWidget {
                                 label: '清理',
                                 onTap: () async {
                                   final msg = await controller
-                                      .cleanCompletedOutputs();
+                                      .cleanCompletedRecords();
                                   if (context.mounted) {
                                     showFlushToast(context, msg);
                                   }

@@ -252,6 +252,7 @@ class FlushTwoActionRow extends StatelessWidget {
     this.rightBold = true,
     this.topBorder = false,
     this.bottomBorder = true,
+    this.centerBorder = true,
     this.verticalPadding = 15,
     this.busySide,
   });
@@ -268,6 +269,7 @@ class FlushTwoActionRow extends StatelessWidget {
   final bool rightBold;
   final bool topBorder;
   final bool bottomBorder;
+  final bool centerBorder;
   final double verticalPadding;
   final int? busySide; // 0 = left busy, 1 = right busy
 
@@ -299,11 +301,12 @@ class FlushTwoActionRow extends StatelessWidget {
                 onTap: onLeftTap,
               ),
             ),
-            Container(
-              width: 1,
-              margin: const EdgeInsets.symmetric(vertical: 2),
-              color: t.line,
-            ),
+            if (centerBorder)
+              Container(
+                width: 1,
+                margin: const EdgeInsets.symmetric(vertical: 2),
+                color: t.line,
+              ),
             Expanded(
               child: _FlushActionCell(
                 label: rightLabel,

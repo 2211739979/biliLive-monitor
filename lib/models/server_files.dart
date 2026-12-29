@@ -32,7 +32,7 @@ class ServerFile {
       isDirectory: json['type'] == 'directory',
       mtimeMs: (json['mtimeMs'] as num?)?.toInt() ?? 0,
       size: (json['size'] as num?)?.toInt(),
-      canDelete: json['type'] == 'file' && json['canDelete'] == true,
+      canDelete: json['canDelete'] == true,
       fileKind: json['fileKind'] as String?,
     );
   }
@@ -45,13 +45,22 @@ class ServerFileListing {
     required this.parentPath,
     required this.deleteEnabled,
     required this.files,
+    this.supportsDirectoryDelete = false,
+    this.supportsDirectoryDownload = false,
   });
 
   final String rootPath;
   final String currentPath;
   final String? parentPath;
   final bool deleteEnabled;
+  final bool supportsDirectoryDelete;
+  final bool supportsDirectoryDownload;
   final List<ServerFile> files;
+
+  bool allowsDelete(ServerFile file) =>
+      deleteEnabled &&
+      file.canDelete &&
+      (!file.isDirectory || (supportsDirectoryDelete && file.path != rootPath));
 
   factory ServerFileListing.fromJson(Map<String, dynamic> json) {
     if (json['rootPath'] is! String ||
@@ -64,6 +73,8 @@ class ServerFileListing {
       currentPath: json['currentPath'] as String,
       parentPath: json['parentPath'] as String?,
       deleteEnabled: json['deleteEnabled'] == true,
+      supportsDirectoryDelete: json['supportsDirectoryDelete'] == true,
+      supportsDirectoryDownload: json['supportsDirectoryDownload'] == true,
       files: (json['list'] as List)
           .map((e) => ServerFile.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(growable: false),
@@ -87,7 +98,7 @@ String? fileDeleteBlockReason(
   List<RecorderItem> recorders,
   List<QueueTaskItem> tasks,
 ) {
-  if (file.isDirectory || !file.canDelete) return '此文件不允许删除';
+  if (!file.canDelete) return '此项目不允许删除';
   bool activeTask(QueueTaskItem task) =>
       task.isRunning ||
       task.isPaused ||
@@ -108,8 +119,16 @@ String? fileDeleteBlockReason(
     final handle = room.rawConfig['recordHandle'];
     final savePath = handle is Map ? handle['savePath']?.toString() : null;
     if (savePath == null || savePath.isEmpty) return '录制中，暂不能确认文件占用';
-    final active = stem(normalized(savePath));
-    if (target == active || target.startsWith('$active.')) return '文件正在录制';
+    final activePath = normalized(savePath);
+    if (file.isDirectory) {
+      final directory = normalized(file.path).replaceFirst(RegExp(r'/+$'), '');
+      if (activePath == directory || activePath.startsWith('$directory/')) {
+        return '文件夹内有正在录制的文件';
+      }
+    } else {
+      final active = stem(activePath);
+      if (target == active || target.startsWith('$active.')) return '文件正在录制';
+    }
   }
   return null;
 }

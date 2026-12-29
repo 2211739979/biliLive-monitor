@@ -338,8 +338,117 @@ class BaoLiveApiClient {
     return const {};
   }
 
-  Future<void> startRecord(String id) async {
-    await _request('POST', '/recorder/$id/start', jsonBody: {'id': id});
+  Future<void> startRecord(
+    String id, {
+    SessionUploadOverride? uploadOverride,
+  }) async {
+    await _request(
+      'POST',
+      '/recorder/$id/start',
+      jsonBody: {
+        'id': id,
+        if (uploadOverride != null) 'uploadOverride': uploadOverride.toJson(),
+      },
+    );
+  }
+
+  Future<SessionUploadOverride?> getSessionUploadOverride(String id) async {
+    final raw = await _request('GET', '/recorder/$id/session-upload');
+    final payload = _unwrapPayload(raw);
+    return SessionUploadOverride.fromJson(payload);
+  }
+
+  Future<SessionUploadOverride?> setSessionUploadOverride(
+    String id,
+    SessionUploadOverride? uploadOverride,
+  ) async {
+    final raw = await _request(
+      'PUT',
+      '/recorder/$id/session-upload',
+      jsonBody: {'uploadOverride': uploadOverride?.toJson()},
+    );
+    final payload = _unwrapPayload(raw);
+    return SessionUploadOverride.fromJson(payload);
+  }
+
+  Future<List<BiliPresetOption>> getVideoPresets() async {
+    final raw = await _request('GET', '/preset/video');
+    final list = raw is List ? raw : _unwrapPayload(raw);
+    if (list is List) {
+      return list
+          .whereType<Map>()
+          .map((e) => BiliPresetOption.fromJson(Map<String, dynamic>.from(e)))
+          .where((e) => e.id.isNotEmpty && e.id != 'default')
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<List<BiliSeasonOption>> getBiliSeasons(int uid) async {
+    final raw = await _request(
+      'GET',
+      '/bili/seasons',
+      query: {'uid': '$uid'},
+    );
+    final data = raw is Map<String, dynamic> ? raw : null;
+    final seasons = data?['seasons'];
+    if (seasons is List) {
+      return seasons
+          .whereType<Map>()
+          .map((e) => BiliSeasonOption.fromJson(Map<String, dynamic>.from(e)))
+          .whereType<BiliSeasonOption>()
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<int?> getDefaultWebhookUid() async {
+    try {
+      final raw = await _request('GET', '/config');
+      if (raw is Map<String, dynamic>) {
+        final webhook = raw['webhook'];
+        if (webhook is Map && webhook['uid'] != null) {
+          final v = webhook['uid'];
+          return v is num ? v.toInt() : int.tryParse(v.toString());
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({String sessionId, int count, String username, String title})>
+  submitFilesUpload({
+    required List<String> files,
+    required SessionUploadOverride override,
+    String? title,
+  }) async {
+    final body = <String, dynamic>{
+      'files': files,
+      if (override.uploadPresetId != null)
+        'uploadPresetId': override.uploadPresetId,
+      if (override.seasonId != null) 'seasonId': override.seasonId,
+      if (override.seasonId != null && override.sectionId != null)
+        'sectionId': override.sectionId,
+      if (override.uid != null) 'uid': override.uid,
+      if (override.usernameOverride != null &&
+          override.usernameOverride!.trim().isNotEmpty)
+        'usernameOverride': override.usernameOverride!.trim(),
+      if (override.label != null && override.label!.trim().isNotEmpty)
+        'label': override.label!.trim(),
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+    };
+    final raw = await _request('POST', '/files/submit-upload', jsonBody: body);
+    if (raw is Map<String, dynamic>) {
+      return (
+        sessionId: (raw['sessionId'] ?? '').toString(),
+        count: (raw['count'] is num)
+            ? (raw['count'] as num).toInt()
+            : files.length,
+        username: (raw['username'] ?? '').toString(),
+        title: (raw['title'] ?? '').toString(),
+      );
+    }
+    throw const ApiEndpointException('提交投稿失败');
   }
 
   Future<void> stopRecord(String id) async {
@@ -491,6 +600,64 @@ class BaoLiveApiClient {
     }
   }
 
+  /// Enumerates selected directories before queueing downloads. Bounded and
+  /// deduplicated, with no recursive traversal outside the requested subtree.
+  Future<List<ServerFile>> expandFileDownloads(
+    List<ServerFile> selected,
+  ) async {
+    final revision = _configurationRevision;
+    final files = <String, ServerFile>{};
+    final visited = <String>{};
+    var entries = 0;
+    String key(String path) {
+      final value = path.replaceAll('\\', '/').replaceFirst(RegExp(r'/+$'), '');
+      return path.contains('\\') || RegExp(r'^[A-Za-z]:').hasMatch(value)
+          ? value.toLowerCase()
+          : value;
+    }
+
+    Future<void> visit(ServerFile item, int depth) async {
+      if (revision != _configurationRevision) {
+        throw const ApiEndpointException('服务器已切换');
+      }
+      if (++entries > 10000 || depth > 32) {
+        throw const ApiEndpointException('文件夹内容过多，请分批下载');
+      }
+      if (!item.isDirectory) {
+        files[key(item.path)] = item;
+        return;
+      }
+      final directory = key(item.path);
+      if (!visited.add(directory)) return;
+      final listing = await listFiles(item.path);
+      if (!listing.supportsDirectoryDownload) {
+        throw const ApiEndpointException('服务器需更新后才能下载文件夹');
+      }
+      if (revision != _configurationRevision ||
+          key(listing.currentPath) != directory) {
+        throw const ApiEndpointException('文件夹路径已变化，请刷新');
+      }
+      for (final child in listing.files) {
+        final childKey = key(child.path);
+        final relative = childKey.startsWith('$directory/')
+            ? childKey.substring(directory.length + 1)
+            : '';
+        if (relative.isEmpty ||
+            relative.contains('/') ||
+            relative == '.' ||
+            relative == '..') {
+          throw const ApiEndpointException('文件夹路径异常');
+        }
+        await visit(child, depth + 1);
+      }
+    }
+
+    for (final item in selected) {
+      await visit(item, 0);
+    }
+    return files.values.toList(growable: false);
+  }
+
   Future<Uri> createFileDownload(String path) async {
     final revision = _configurationRevision;
     final raw = await _request(
@@ -525,11 +692,11 @@ class BaoLiveApiClient {
     return Uri.parse('$_baseUrl/common/video/${Uri.encodeComponent(id)}');
   }
 
-  Future<void> deleteFile(String path) async {
+  Future<void> deleteFile(String path, {bool confirmDirectory = false}) async {
     final raw = await _request(
       'POST',
       '/files/delete',
-      jsonBody: {'path': path},
+      jsonBody: {'path': path, if (confirmDirectory) 'confirmDirectory': true},
     );
     if (raw is! Map || raw['path'] != path || raw['message'] != '删除成功') {
       throw const ApiEndpointException('服务器未确认删除成功');

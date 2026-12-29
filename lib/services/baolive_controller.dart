@@ -828,33 +828,14 @@ class BaoLiveController extends ChangeNotifier {
     return '队列存在待续传任务';
   }
 
-  Future<String> cleanCompletedOutputs() async {
-    final completedEncodes = _tasks
-        .where((t) => t.isCompleted && t.isEncoding)
-        .toList();
-    final completedIds = _tasks
-        .where((t) => t.isCompleted)
-        .map((t) => t.taskId)
-        .toList();
-
-    var freed = 0;
-    for (final item in completedEncodes) {
-      try {
-        await api.removeTaskFile(item.taskId);
-        freed += item.fileSizeBytes ?? 0;
-      } catch (_) {}
+  /// Record-only cleanup shared by Home and Mine. Never deletes server files.
+  Future<String> cleanCompletedRecords() async {
+    try {
+      final count = await clearFinishedQueueRecords();
+      return count > 0 ? '已清理 $count 条记录' : '没有可清理的记录';
+    } catch (_) {
+      return '清理失败，请重试';
     }
-    if (completedIds.isNotEmpty) {
-      await api.removeTasksBatch(completedIds);
-    }
-    await refreshAll(silent: true);
-    if (freed > 0) {
-      return '已释放 ${formatBytes(freed)}';
-    }
-    if (completedIds.isNotEmpty) {
-      return '已清理 ${completedIds.length} 条记录';
-    }
-    return '没有可清理的内容';
   }
 
   Future<int> clearFinishedQueueRecords() async {

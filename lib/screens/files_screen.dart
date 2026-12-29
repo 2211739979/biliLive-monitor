@@ -10,6 +10,7 @@ import '../theme/flush_theme.dart';
 import '../widgets/bare_icons.dart';
 import '../widgets/flush_primitives.dart';
 import 'file_preview_screen.dart';
+import 'session_upload_sheet.dart';
 
 class FilesScreen extends StatefulWidget {
   const FilesScreen({
@@ -125,7 +126,7 @@ class _FilesScreenState extends State<FilesScreen> {
 
   List<ServerFile> get _selectedFiles =>
       (_listing?.files ?? const <ServerFile>[])
-          .where((file) => !file.isDirectory && _selected.contains(file.path))
+          .where((file) => _selected.contains(file.path))
           .toList();
 
   void _setManaging(bool value) {
@@ -138,7 +139,7 @@ class _FilesScreenState extends State<FilesScreen> {
 
   void _selectAll({bool invert = false}) {
     setState(() {
-      for (final file in _visible.where((file) => !file.isDirectory)) {
+      for (final file in _visible) {
         if (invert && _selected.contains(file.path)) {
           _selected.remove(file.path);
         } else {
@@ -149,7 +150,7 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   void _toggle(ServerFile file) {
-    if (_busy || file.isDirectory) return;
+    if (_busy) return;
     setState(() {
       if (!_selected.add(file.path)) _selected.remove(file.path);
     });
@@ -164,12 +165,12 @@ class _FilesScreenState extends State<FilesScreen> {
 
   void _open(ServerFile file) {
     if (_busy || _loading) return;
-    if (file.isDirectory) {
-      if (!_managing) _navigate(file.path);
-    } else if (_managing) {
+    if (_managing) {
       _toggle(file);
     } else if (_openPath != null) {
       setState(() => _openPath = null);
+    } else if (file.isDirectory) {
+      _navigate(file.path);
     } else {
       _preview(file);
     }
@@ -189,8 +190,54 @@ class _FilesScreenState extends State<FilesScreen> {
     if (mounted) showFlushToast(context, text);
   }
 
+  Future<void> _submitUpload(List<ServerFile> files) async {
+    if (_busy || _loading || files.isEmpty || !_sameServer) return;
+    final videos = files
+        .where((f) => !f.isDirectory && f.fileKind == 'video')
+        .toList();
+    if (videos.isEmpty) {
+      _toast('请选择视频文件');
+      return;
+    }
+    setState(() => _openPath = null);
+    final result = await openSessionUploadSheet(
+      context: context,
+      api: _controller.api,
+      mode: SessionUploadSheetMode.files,
+      fileCount: videos.length,
+    );
+    if (result == null || result.override == null || !mounted || !_sameServer) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final resp = await _controller.api.submitFilesUpload(
+        files: videos.map((f) => f.path).toList(),
+        override: result.override!,
+        title: result.title,
+      );
+      if (!mounted || !_sameServer) return;
+      final skipped = files.length - videos.length;
+      _setManaging(false);
+      _toast(
+        skipped > 0
+            ? '已提交 ${resp.count} 段，忽略 $skipped 项'
+            : '已提交 ${resp.count} 段到「${resp.username}」',
+      );
+    } catch (e) {
+      if (mounted && _sameServer) _toast(e.toString());
+    } finally {
+      if (mounted && _sameServer) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _download(List<ServerFile> files) async {
     if (_busy || files.isEmpty || !_sameServer) return;
+    if (files.any((file) => file.isDirectory) &&
+        _listing?.supportsDirectoryDownload != true) {
+      _toast('服务器需更新后才能下载文件夹');
+      return;
+    }
     final host = _host;
     final authorization = _authorization;
     setState(() {
@@ -201,8 +248,14 @@ class _FilesScreenState extends State<FilesScreen> {
     var failed = 0;
     var cancelled = false;
     try {
+      final expanded = await _controller.api.expandFileDownloads(files);
+      if (!mounted || !_sameServer || _host != host) return;
+      if (expanded.isEmpty) {
+        _toast('文件夹内没有可下载的文件');
+        return;
+      }
       // Sequential: bounded work, and at most one iOS save picker at a time.
-      for (final file in files) {
+      for (final file in expanded) {
         if (!mounted || !_sameServer || _host != host) break;
         try {
           final uri = await _controller.api.createFileDownload(file.path);
@@ -227,6 +280,8 @@ class _FilesScreenState extends State<FilesScreen> {
           '$action $succeeded 项${failed > 0 ? '，失败 $failed 项' : ''}${cancelled ? '，已取消' : ''}',
         );
       }
+    } catch (_) {
+      if (mounted && _sameServer && _host == host) _toast('无法读取文件夹，请刷新后重试');
     } finally {
       if (mounted && _sameServer && _host == host) {
         setState(() => _busy = false);
@@ -234,18 +289,16 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  bool _canDelete(ServerFile file) => _listing?.allowsDelete(file) == true;
+
   Future<void> _delete(List<ServerFile> files) async {
     if (_busy || _loading || files.isEmpty || !_sameServer) return;
     final host = _host;
     final listing = _listing;
-    final allowed = files
-        .where(
-          (f) =>
-              !f.isDirectory && f.canDelete && listing?.deleteEnabled == true,
-        )
-        .toList();
+    final allowed = files.where(_canDelete).toList();
+    final directoryCount = allowed.where((file) => file.isDirectory).length;
     if (allowed.isEmpty) {
-      _toast('所选文件不允许删除');
+      _toast('所选项目不允许删除');
       return;
     }
     setState(() {
@@ -263,7 +316,9 @@ class _FilesScreenState extends State<FilesScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '删除 ${allowed.length} 个文件？',
+                allowed.length == 1 && directoryCount == 1
+                    ? '删除这个文件夹？'
+                    : '删除 ${allowed.length} 个${directoryCount > 0 ? '项目' : '文件'}？',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -277,11 +332,19 @@ class _FilesScreenState extends State<FilesScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: t.ink2),
               ),
+              if (directoryCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    '将同时删除文件夹内的全部文件和子文件夹，无法在 App 内恢复。',
+                    style: TextStyle(fontSize: 13, color: t.red),
+                  ),
+                ),
               if (allowed.length < files.length)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    '跳过 ${files.length - allowed.length} 个只读文件',
+                    '跳过 ${files.length - allowed.length} 个不允许删除的项目',
                     style: TextStyle(fontSize: 12, color: t.ink3),
                   ),
                 ),
@@ -289,10 +352,11 @@ class _FilesScreenState extends State<FilesScreen> {
               FlushTwoActionRow(
                 leftLabel: '取消',
                 onLeftTap: () => Navigator.pop(ctx, false),
-                rightLabel: '删除',
+                rightLabel: '确认删除',
                 rightColor: t.red,
                 onRightTap: () => Navigator.pop(ctx, true),
-                topBorder: true,
+                bottomBorder: false,
+                centerBorder: false,
               ),
             ],
           );
@@ -319,7 +383,10 @@ class _FilesScreenState extends State<FilesScreen> {
           continue;
         }
         try {
-          await _controller.api.deleteFile(file.path);
+          await _controller.api.deleteFile(
+            file.path,
+            confirmDirectory: file.isDirectory,
+          );
           succeeded++;
           _selected.remove(file.path);
         } catch (_) {
@@ -415,21 +482,6 @@ class _FilesScreenState extends State<FilesScreen> {
                       ),
                       if (_managing) ...[
                         _action('全选', () => _selectAll()),
-                        _action('反选', () => _selectAll(invert: true)),
-                        _action(
-                          '下载',
-                          _selected.isEmpty
-                              ? null
-                              : () => _download(_selectedFiles),
-                        ),
-                        _action(
-                          '删除',
-                          _selectedFiles.any((f) => f.canDelete) &&
-                                  _listing?.deleteEnabled == true
-                              ? () => _delete(_selectedFiles)
-                              : null,
-                          color: t.red,
-                        ),
                         _action('完成', () => _setManaging(false)),
                       ] else ...[
                         _action('刷新', () => _load(_listing?.currentPath)),
@@ -444,9 +496,6 @@ class _FilesScreenState extends State<FilesScreen> {
                 Container(
                   height: 42,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: t.line)),
-                  ),
                   child: Row(
                     children: [
                       if (_listing?.parentPath != null)
@@ -614,7 +663,7 @@ class _FilesScreenState extends State<FilesScreen> {
                                 }
                                 final file = visible[index];
                                 final row = _fileContent(file);
-                                if (file.isDirectory || _managing) return row;
+                                if (_managing) return row;
                                 return _SwipeFileRow(
                                   key: ValueKey(file.path),
                                   open: _openPath == file.path,
@@ -623,11 +672,21 @@ class _FilesScreenState extends State<FilesScreen> {
                                     () => _openPath = open ? file.path : null,
                                   ),
                                   actions: [
-                                    _swipeAction(
-                                      file.fileKind == 'video' ? '播放' : '预览',
-                                      t.blue,
-                                      () => _preview(file),
-                                    ),
+                                    if (!file.isDirectory &&
+                                        file.fileKind == 'video')
+                                      _swipeAction(
+                                        '投稿',
+                                        t.blue,
+                                        () => _submitUpload([file]),
+                                      )
+                                    else
+                                      _swipeAction(
+                                        file.isDirectory ? '打开' : '预览',
+                                        t.blue,
+                                        () => file.isDirectory
+                                            ? _navigate(file.path)
+                                            : _preview(file),
+                                      ),
                                     _swipeAction(
                                       '下载',
                                       t.emerald,
@@ -636,8 +695,7 @@ class _FilesScreenState extends State<FilesScreen> {
                                     _swipeAction(
                                       '删除',
                                       t.red,
-                                      file.canDelete &&
-                                              _listing?.deleteEnabled == true
+                                      _canDelete(file)
                                           ? () => _delete([file])
                                           : null,
                                     ),
@@ -673,7 +731,74 @@ class _FilesScreenState extends State<FilesScreen> {
                     ],
                   ),
                 ),
+                if (_managing)
+                  Container(
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: t.canvas,
+                      border: Border(
+                        top: BorderSide(color: t.lineStrong, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _batchAction(
+                          '投稿',
+                          t.blue,
+                          _selectedFiles.any(
+                                (f) => !f.isDirectory && f.fileKind == 'video',
+                              )
+                              ? () => _submitUpload(_selectedFiles)
+                              : null,
+                        ),
+                        Container(width: 1, color: t.line),
+                        _batchAction(
+                          '下载',
+                          t.ink1,
+                          _selected.isEmpty
+                              ? null
+                              : () => _download(_selectedFiles),
+                        ),
+                        Container(width: 1, color: t.line),
+                        _batchAction(
+                          '删除',
+                          t.red,
+                          _selectedFiles.any(_canDelete)
+                              ? () => _delete(_selectedFiles)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _batchAction(String label, Color color, VoidCallback? onTap) {
+    final t = BaoTokens.of(context);
+    final enabled = !_busy && !_loading && onTap != null;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: Material(
+          color: t.canvas,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: enabled ? color : t.ink3,
+                ),
+              ),
             ),
           ),
         ),
@@ -718,7 +843,7 @@ class _FilesScreenState extends State<FilesScreen> {
       color: t.canvas,
       child: InkWell(
         onTap: () => _open(file),
-        onLongPress: file.isDirectory || _busy || _loading
+        onLongPress: _busy || _loading
             ? null
             : () {
                 _setManaging(true);
@@ -727,9 +852,6 @@ class _FilesScreenState extends State<FilesScreen> {
         child: Container(
           constraints: const BoxConstraints(minHeight: 84),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.line)),
-          ),
           child: Row(
             children: [
               BareDuotoneIcon(
@@ -769,7 +891,7 @@ class _FilesScreenState extends State<FilesScreen> {
                   ],
                 ),
               ),
-              if (_managing && !file.isDirectory) ...[
+              if (_managing) ...[
                 const SizedBox(width: 10),
                 Semantics(
                   checked: selected,
@@ -840,7 +962,7 @@ class _SwipeFileRow extends StatefulWidget {
 
 class _SwipeFileRowState extends State<_SwipeFileRow>
     with SingleTickerProviderStateMixin {
-  static const _width = 198.0;
+  static const _width = 168.0;
   bool _dragging = false;
   late final AnimationController _animation = AnimationController(
     vsync: this,

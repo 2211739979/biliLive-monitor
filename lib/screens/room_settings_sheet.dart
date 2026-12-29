@@ -5,6 +5,7 @@ import '../models/baolive_models.dart';
 import '../services/baolive_controller.dart';
 import '../theme/flush_theme.dart';
 import '../widgets/flush_primitives.dart';
+import 'session_upload_sheet.dart';
 
 /// Opens the pure-white per-room settings bottom sheet (auto-record, audio-only,
 /// live-start notification synced with `GET /recorder/:id`, and room deletion).
@@ -38,6 +39,7 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
   late bool _autoRec;
   late bool _onlyAudio;
   late bool _notify;
+  SessionUploadOverride? _sessionOverride;
   bool _loadingConfig = true;
   bool _saving = false;
 
@@ -47,6 +49,7 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
     _autoRec = !widget.room.disableAutoCheck;
     _onlyAudio = widget.room.onlyAudio;
     _notify = widget.room.liveStartNotification;
+    _sessionOverride = widget.room.sessionUploadOverride;
     unawaited(_loadRealConfig());
   }
 
@@ -55,6 +58,10 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
   Future<void> _loadRealConfig() async {
     try {
       final cfg = await widget.controller.api.getRecorderConfig(widget.room.id);
+      if (!mounted) return;
+      final override = await widget.controller.api
+          .getSessionUploadOverride(widget.room.id)
+          .catchError((_) => _sessionOverride);
       if (!mounted) return;
       if (cfg.isNotEmpty) {
         final liveNotify = cfg['liveStartNotification'] == true;
@@ -67,7 +74,10 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
             _onlyAudio = cfg['onlyAudio'] == true;
           }
           _notify = liveNotify;
+          _sessionOverride = override;
         });
+      } else {
+        setState(() => _sessionOverride = override);
       }
     } catch (_) {
       // Keep list-derived values if offline.
@@ -109,6 +119,52 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
         });
         showFlushToast(context, e.toString());
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openSessionUpload() async {
+    if (_saving) return;
+    final isRec = widget.room.isRecording;
+    final result = await openSessionUploadSheet(
+      context: context,
+      api: widget.controller.api,
+      mode: isRec
+          ? SessionUploadSheetMode.session
+          : SessionUploadSheetMode.start,
+      initialOverride: _sessionOverride,
+    );
+    if (result == null || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      if (isRec) {
+        final updated = await widget.controller.api.setSessionUploadOverride(
+          widget.room.id,
+          result.cleared ? null : result.override,
+        );
+        if (!mounted) return;
+        setState(() => _sessionOverride = updated);
+        await widget.controller.refreshAll(silent: true);
+        if (mounted) {
+          showFlushToast(context, result.cleared ? '已清除目标' : '已保存目标');
+        }
+      } else if (result.override != null) {
+        await widget.controller.api.startRecord(
+          widget.room.id,
+          uploadOverride: result.override,
+        );
+        if (!mounted) return;
+        setState(() => _sessionOverride = result.override);
+        await widget.controller.refreshAll(silent: true);
+        if (mounted) {
+          showFlushToast(context, '已指定合集开录');
+          Navigator.of(context).pop(false);
+        }
+      }
+    } catch (e) {
+      if (mounted) showFlushToast(context, e.toString());
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -198,6 +254,51 @@ class _RoomSettingsSheetState extends State<RoomSettingsSheet> {
           ],
         ),
         const SizedBox(height: 8),
+        InkWell(
+          onTap: _saving ? null : _openSessionUpload,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 15),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: t.line, width: 1)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.room.isRecording ? '本场投稿目标' : '指定合集开录',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: t.ink1,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.room.isRecording
+                          ? (_sessionOverride?.displayLabel ?? '默认')
+                          : (_sessionOverride?.displayLabel ?? '去选择'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _sessionOverride != null
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: _sessionOverride != null ? t.emerald : t.ink2,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 16,
+                      color: _sessionOverride != null ? t.emerald : t.ink3,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         _SettingSwitchRow(
           title: '开播自动录制',
           value: _autoRec,

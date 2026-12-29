@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../models/baolive_models.dart';
 import '../services/baolive_controller.dart';
 import '../services/update_service.dart';
 import '../theme/flush_theme.dart';
@@ -161,15 +160,13 @@ class MineScreen extends StatelessWidget {
                                 onTap: () async {
                                   controller.triggerHaptic();
                                   final msg = await controller
-                                      .cleanCompletedOutputs();
+                                      .cleanCompletedRecords();
                                   if (context.mounted) {
                                     showFlushToast(context, msg);
                                   }
                                 },
                                 child: Text(
-                                  reclaimBytes > 0
-                                      ? '释放 ${formatBytes(reclaimBytes)} ›'
-                                      : '清理缓存 ›',
+                                  '清理记录 ›',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,

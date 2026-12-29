@@ -559,15 +559,34 @@ class RoomMonitorTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          Text(
-            room.ownerName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: isPaused ? FontWeight.w500 : FontWeight.w600,
-              color: isPaused ? t.ink3 : t.ink1,
-            ),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  room.ownerName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isPaused ? FontWeight.w500 : FontWeight.w600,
+                    color: isPaused ? t.ink3 : t.ink1,
+                  ),
+                ),
+              ),
+              if (room.sessionUploadOverride != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  room.sessionUploadOverride!.displayLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: t.emerald,
+                  ),
+                ),
+              ],
+            ],
           ),
           if (subLine != null) ...[
             const SizedBox(height: 2),
@@ -778,17 +797,36 @@ class RoomFadeStripRow extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              room.ownerName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: isPaused
-                                    ? FontWeight.w500
-                                    : FontWeight.w600,
-                                color: isPaused ? t.ink3 : t.ink1,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    room.ownerName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: isPaused
+                                          ? FontWeight.w500
+                                          : FontWeight.w600,
+                                      color: isPaused ? t.ink3 : t.ink1,
+                                    ),
+                                  ),
+                                ),
+                                if (room.sessionUploadOverride != null) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    room.sessionUploadOverride!.displayLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.emerald,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 3),
                             Text(

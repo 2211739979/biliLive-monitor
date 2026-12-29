@@ -137,6 +137,256 @@ void main() {
     await client.deleteFile('/record/a.mp4');
   });
 
+  test(
+    'directory deletion sends explicit confirmation and preserves ordinary file requests',
+    () async {
+      final confirmations = <bool>[];
+      server.listen((req) async {
+        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+        confirmations.add(body['confirmDirectory'] == true);
+        req.response.write(
+          jsonEncode({'message': '删除成功', 'path': body['path']}),
+        );
+        await req.response.close();
+      });
+      await client.deleteFile('/record/folder', confirmDirectory: true);
+      await client.deleteFile('/record/a.mp4');
+      expect(confirmations, [true, false]);
+    },
+  );
+
+  test(
+    'directory delete capability defaults off for older servers and never deletes root',
+    () {
+      const folder = ServerFile(
+        name: 'folder',
+        path: '/record/folder',
+        isDirectory: true,
+        mtimeMs: 0,
+        canDelete: true,
+      );
+      ServerFileListing listing(bool capability) => ServerFileListing.fromJson({
+        'rootPath': '/record',
+        'currentPath': '/record',
+        'parentPath': null,
+        'deleteEnabled': true,
+        if (capability) 'supportsDirectoryDelete': true,
+        'list': [
+          {
+            'name': folder.name,
+            'path': folder.path,
+            'type': 'directory',
+            'canDelete': true,
+          },
+        ],
+      });
+      expect(listing(false).files.single.canDelete, isTrue);
+      expect(listing(false).allowsDelete(folder), isFalse);
+      expect(listing(true).allowsDelete(folder), isTrue);
+      expect(
+        listing(true).allowsDelete(
+          const ServerFile(
+            name: 'root',
+            path: '/record',
+            isDirectory: true,
+            mtimeMs: 0,
+            canDelete: true,
+          ),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'directory download enumerates nested supported files once and deduplicates selection',
+    () async {
+      final paths = <String>[];
+      server.listen((req) async {
+        final path = req.uri.queryParameters['path']!;
+        paths.add(path);
+        req.response.write(
+          jsonEncode({
+            'rootPath': '/record',
+            'currentPath': path,
+            'supportsDirectoryDownload': true,
+            'parentPath': '/record',
+            'deleteEnabled': true,
+            'list': path == '/record/folder'
+                ? [
+                    {
+                      'name': 'a.mp4',
+                      'path': '$path/a.mp4',
+                      'type': 'file',
+                      'fileKind': 'video',
+                    },
+                    {
+                      'name': 'nested',
+                      'path': '$path/nested',
+                      'type': 'directory',
+                    },
+                  ]
+                : [
+                    {
+                      'name': 'a.xml',
+                      'path': '$path/a.xml',
+                      'type': 'file',
+                      'fileKind': 'danmaku',
+                    },
+                  ],
+          }),
+        );
+        await req.response.close();
+      });
+      final result = await client.expandFileDownloads(const [
+        ServerFile(
+          name: 'folder',
+          path: '/record/folder',
+          isDirectory: true,
+          mtimeMs: 0,
+        ),
+        ServerFile(
+          name: 'a.mp4',
+          path: '/record/folder/a.mp4',
+          isDirectory: false,
+          mtimeMs: 0,
+        ),
+      ]);
+      expect(result.map((file) => file.path), [
+        '/record/folder/a.mp4',
+        '/record/folder/nested/a.xml',
+      ]);
+      expect(paths, ['/record/folder', '/record/folder/nested']);
+    },
+  );
+
+  test(
+    'directory download rejects escapes instead of queueing unrelated files',
+    () async {
+      server.listen((req) async {
+        req.response.write(
+          jsonEncode({
+            'rootPath': '/record',
+            'currentPath': '/record/folder',
+            'supportsDirectoryDownload': true,
+            'parentPath': '/record',
+            'list': [
+              {
+                'name': 'outside.mp4',
+                'path': '/record/other/outside.mp4',
+                'type': 'file',
+              },
+            ],
+          }),
+        );
+        await req.response.close();
+      });
+      expect(
+        client.expandFileDownloads(const [
+          ServerFile(
+            name: 'folder',
+            path: '/record/folder',
+            isDirectory: true,
+            mtimeMs: 0,
+          ),
+        ]),
+        throwsA(isA<ApiEndpointException>()),
+      );
+    },
+  );
+
+  test(
+    'directory download depth limit prevents endless nested traversal',
+    () async {
+      var requests = 0;
+      server.listen((req) async {
+        requests++;
+        final path = req.uri.queryParameters['path']!;
+        req.response.write(
+          jsonEncode({
+            'rootPath': '/record',
+            'currentPath': path,
+            'supportsDirectoryDownload': true,
+            'list': [
+              {'name': 'nested', 'path': '$path/nested', 'type': 'directory'},
+            ],
+          }),
+        );
+        await req.response.close();
+      });
+      await expectLater(
+        client.expandFileDownloads(const [
+          ServerFile(
+            name: 'folder',
+            path: '/record/folder',
+            isDirectory: true,
+            mtimeMs: 0,
+          ),
+        ]),
+        throwsA(isA<ApiEndpointException>()),
+      );
+      expect(requests, 33);
+    },
+  );
+
+  test(
+    'folder download fails closed against legacy servers without safe traversal capability',
+    () async {
+      server.listen((req) async {
+        req.response.write(
+          jsonEncode({
+            'rootPath': '/record',
+            'currentPath': '/record/folder',
+            'parentPath': '/record',
+            'list': [],
+          }),
+        );
+        await req.response.close();
+      });
+      expect(
+        client.expandFileDownloads(const [
+          ServerFile(
+            name: 'folder',
+            path: '/record/folder',
+            isDirectory: true,
+            mtimeMs: 0,
+          ),
+        ]),
+        throwsA(isA<ApiEndpointException>()),
+      );
+    },
+  );
+
+  test(
+    'directory preflight blocks recordings inside nested folders but not sibling prefixes',
+    () {
+      const folder = ServerFile(
+        name: 'folder',
+        path: '/record/folder',
+        isDirectory: true,
+        mtimeMs: 0,
+        canDelete: true,
+      );
+      RecorderItem recorder(String path) => RecorderItem.fromJson({
+        'id': 'r',
+        'state': 'recording',
+        'recordHandle': {'savePath': path},
+      });
+      expect(
+        fileDeleteBlockReason(folder, [
+          recorder('/record/folder/nested/live.mp4'),
+        ], []),
+        '文件夹内有正在录制的文件',
+      );
+      expect(
+        fileDeleteBlockReason(folder, [
+          recorder('/record/folder-other/live.mp4'),
+        ], []),
+        isNull,
+      );
+    },
+  );
+
   test('unauthorized file request is not swallowed', () async {
     server.listen((req) async {
       req.response.statusCode = 401;

@@ -226,7 +226,9 @@ class _BaoLiveRootShellState extends State<BaoLiveRootShell>
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: t.canvas,
-          border: Border(top: BorderSide(color: t.line, width: 1)),
+          border: c.currentTab == 3
+              ? null
+              : Border(top: BorderSide(color: t.line, width: 1)),
         ),
         child: SafeArea(
           top: false,

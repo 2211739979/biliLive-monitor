@@ -325,7 +325,7 @@ class _Bubble extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: t.ink1,
+              color: const Color(0xFF17191E),
               decoration: TextDecoration.none,
             ),
           ),
@@ -335,7 +335,7 @@ class _Bubble extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               height: 1.45,
-              color: t.ink2,
+              color: const Color(0xFF4D5562),
               fontWeight: FontWeight.w400,
               decoration: TextDecoration.none,
             ),

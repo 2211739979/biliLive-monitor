@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/baolive_models.dart';
@@ -128,11 +129,40 @@ class QueueScreen extends StatelessWidget {
                       color: t.ink1,
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () => _confirmClearCompleted(context),
-                    child: Text(
-                      '清空完成',
-                      style: TextStyle(fontSize: 12.5, color: t.ink3),
+                  Semantics(
+                    button: true,
+                    label: '清空已完成记录',
+                    child: Material(
+                      color: t.isDark
+                          ? t.red.withValues(alpha: 0.10)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(7),
+                      child: InkWell(
+                        onTap: () => _confirmClearCompleted(context),
+                        borderRadius: BorderRadius.circular(7),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: t.isDark
+                                  ? t.red.withValues(alpha: 0.42)
+                                  : t.lineStrong,
+                            ),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            '清空完成',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: t.isDark ? t.red : t.ink2,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -226,6 +256,90 @@ class _ActiveTaskRowState extends State<_ActiveTaskRow> {
     if (item.isBiliUpload) return t.violet;
     if (item.isEncoding) return t.blue;
     return t.emerald;
+  }
+
+  Future<void> _showErrorDetails() async {
+    final fullError = item.error?.trim();
+    if (fullError == null || fullError.isEmpty) return;
+    final t = BaoTokens.of(context);
+    await showFlushBottomSheet<void>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '任务错误详情',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: t.ink1,
+                  ),
+                ),
+              ),
+              Text(
+                '执行失败 · ${item.effectiveProgress.round()}%',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: t.red,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.52,
+            ),
+            child: SingleChildScrollView(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: t.isDark
+                      ? const Color(0xFF111113)
+                      : const Color(0xFFF6F7F9),
+                  border: Border.all(color: t.lineStrong),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SelectableText(
+                  fullError,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    fontFamily: 'monospace',
+                    color: t.ink1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: fullError));
+                  if (ctx.mounted) showFlushToast(ctx, '错误详情已复制');
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('复制错误'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _togglePauseOrResume() async {
@@ -382,17 +496,50 @@ class _ActiveTaskRowState extends State<_ActiveTaskRow> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  item.conciseSubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: numStyle(
-                    TextStyle(
-                      fontSize: 11.5,
-                      color: item.isError ? t.red : t.ink3,
-                    ),
-                  ),
-                ),
+                child: item.isError && (item.error?.trim().isNotEmpty ?? false)
+                    ? InkWell(
+                        onTap: _showErrorDetails,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              StatusDot(color: t.red),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  item.conciseSubtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: numStyle(
+                                    TextStyle(fontSize: 11.5, color: t.red),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '查看详情',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.red,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Text(
+                        item.conciseSubtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: numStyle(
+                          TextStyle(
+                            fontSize: 11.5,
+                            color: item.isError ? t.red : t.ink3,
+                          ),
+                        ),
+                      ),
               ),
               if (!item.isError) ...[
                 const SizedBox(width: 8),

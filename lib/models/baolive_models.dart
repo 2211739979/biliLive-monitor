@@ -3,6 +3,153 @@ library;
 
 enum RoomRunStatus { recording, skipped, idle }
 
+class SessionUploadOverride {
+  const SessionUploadOverride({
+    this.oneShot = true,
+    this.uploadPresetId,
+    this.seasonId,
+    this.sectionId,
+    this.uid,
+    this.usernameOverride,
+    this.label,
+  });
+
+  final bool oneShot;
+  final String? uploadPresetId;
+  final int? seasonId;
+  final int? sectionId;
+  final int? uid;
+  final String? usernameOverride;
+  final String? label;
+
+  String get displayLabel {
+    final l = label?.trim() ?? '';
+    if (l.isNotEmpty) return l;
+    final u = usernameOverride?.trim() ?? '';
+    if (u.isNotEmpty) return u;
+    if (seasonId != null) return '合集 $seasonId';
+    return '已设置';
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'oneShot': oneShot,
+      if (uploadPresetId != null && uploadPresetId!.isNotEmpty)
+        'uploadPresetId': uploadPresetId,
+      if (seasonId != null) 'seasonId': seasonId,
+      if (seasonId != null && sectionId != null) 'sectionId': sectionId,
+      if (uid != null) 'uid': uid,
+      if (usernameOverride != null && usernameOverride!.trim().isNotEmpty)
+        'usernameOverride': usernameOverride!.trim(),
+      if (label != null && label!.trim().isNotEmpty) 'label': label!.trim(),
+    };
+  }
+
+  static SessionUploadOverride? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final presetId = map['uploadPresetId']?.toString().trim();
+    final season = (map['seasonId'] is num)
+        ? (map['seasonId'] as num).toInt()
+        : int.tryParse(map['seasonId']?.toString() ?? '');
+    final section = (map['sectionId'] is num)
+        ? (map['sectionId'] as num).toInt()
+        : int.tryParse(map['sectionId']?.toString() ?? '');
+    final uid = (map['uid'] is num)
+        ? (map['uid'] as num).toInt()
+        : int.tryParse(map['uid']?.toString() ?? '');
+    final username = map['usernameOverride']?.toString().trim();
+    final label = map['label']?.toString().trim();
+    if ((presetId == null || presetId.isEmpty) && season == null) {
+      return null;
+    }
+    return SessionUploadOverride(
+      oneShot: map['oneShot'] != false,
+      uploadPresetId: (presetId != null && presetId.isNotEmpty)
+          ? presetId
+          : null,
+      seasonId: season,
+      sectionId: section,
+      uid: uid,
+      usernameOverride: (username != null && username.isNotEmpty)
+          ? username
+          : null,
+      label: (label != null && label.isNotEmpty) ? label : null,
+    );
+  }
+}
+
+class BiliPresetOption {
+  const BiliPresetOption({
+    required this.id,
+    required this.name,
+    this.seasonId,
+    this.uid,
+  });
+
+  final String id;
+  final String name;
+  final int? seasonId;
+  final int? uid;
+
+  factory BiliPresetOption.fromJson(Map<String, dynamic> json) {
+    final cfg = json['config'] is Map
+        ? Map<String, dynamic>.from(json['config'] as Map)
+        : const <String, dynamic>{};
+    final season = (cfg['seasonId'] is num)
+        ? (cfg['seasonId'] as num).toInt()
+        : int.tryParse(cfg['seasonId']?.toString() ?? '');
+    final uid = (cfg['uid'] is num)
+        ? (cfg['uid'] as num).toInt()
+        : int.tryParse(cfg['uid']?.toString() ?? '');
+    return BiliPresetOption(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString().trim(),
+      seasonId: season,
+      uid: uid,
+    );
+  }
+}
+
+class BiliSeasonOption {
+  const BiliSeasonOption({
+    required this.id,
+    required this.title,
+    this.defaultSectionId,
+  });
+
+  final int id;
+  final String title;
+  final int? defaultSectionId;
+
+  static BiliSeasonOption? fromJson(Map<String, dynamic> json) {
+    final season = json['season'] is Map
+        ? Map<String, dynamic>.from(json['season'] as Map)
+        : json;
+    final id = (season['id'] is num)
+        ? (season['id'] as num).toInt()
+        : int.tryParse(season['id']?.toString() ?? '');
+    final title = (season['title'] ?? '').toString().trim();
+    if (id == null || title.isEmpty) return null;
+    int? sectionId;
+    final sectionsObj = json['sections'];
+    if (sectionsObj is Map && sectionsObj['sections'] is List) {
+      final list = sectionsObj['sections'] as List;
+      if (list.isNotEmpty && list.first is Map) {
+        final rawSec = (list.first as Map)['id'];
+        sectionId = rawSec is num
+            ? rawSec.toInt()
+            : int.tryParse(rawSec?.toString() ?? '');
+      }
+    }
+    return BiliSeasonOption(
+      id: id,
+      title: title,
+      defaultSectionId: sectionId,
+    );
+  }
+}
+
 class RecorderItem {
   const RecorderItem({
     required this.id,
@@ -24,6 +171,7 @@ class RecorderItem {
     this.usedStream,
     this.avatarUrl,
     this.coverUrl,
+    this.sessionUploadOverride,
     this.rawConfig = const {},
   });
 
@@ -46,6 +194,7 @@ class RecorderItem {
   final String? usedStream;
   final String? avatarUrl;
   final String? coverUrl;
+  final SessionUploadOverride? sessionUploadOverride;
   final Map<String, dynamic> rawConfig;
 
   bool get isRecording => state == 'recording';
@@ -129,6 +278,8 @@ class RecorderItem {
     String? progressTimeText,
     String? avatarUrl,
     String? coverUrl,
+    SessionUploadOverride? sessionUploadOverride,
+    bool clearSessionUploadOverride = false,
     Map<String, dynamic>? rawConfig,
   }) {
     return RecorderItem(
@@ -153,6 +304,9 @@ class RecorderItem {
       usedStream: usedStream,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       coverUrl: coverUrl ?? this.coverUrl,
+      sessionUploadOverride: clearSessionUploadOverride
+          ? null
+          : (sessionUploadOverride ?? this.sessionUploadOverride),
       rawConfig: rawConfig ?? this.rawConfig,
     );
   }
@@ -240,6 +394,9 @@ class RecorderItem {
       usedStream: json['usedStream']?.toString(),
       avatarUrl: avatarUrl,
       coverUrl: coverUrl,
+      sessionUploadOverride: SessionUploadOverride.fromJson(
+        json['sessionUploadOverride'],
+      ),
       rawConfig: json,
     );
   }
