@@ -6,8 +6,8 @@ import '../models/baolive_models.dart';
 import 'native_bridge.dart';
 
 /// Current compiled app version (kept in sync with `pubspec.yaml`).
-const String kAppVersion = '1.0.12';
-const String kAppBuildNumber = '16';
+const String kAppVersion = '1.0.13';
+const String kAppBuildNumber = '17';
 
 /// Public GitHub repository slug hosting Releases for in-app updates.
 const String kUpdateRepo = '2211739979/biliLive-monitor';
@@ -38,10 +38,61 @@ class UpdateService {
   final String repoSlug;
 
   static const _downloadMirrors = <String>[
-    '', // Direct GitHub Release URL first
     'https://ghfast.top/',
     'https://gh-proxy.com/',
+    '', // Direct GitHub Release URL as fallback/probe candidate
   ];
+
+  /// Races all candidate mirrors with a small Range probe (up to 128 KB, 4s timeout)
+  /// and returns them ordered from fastest measured throughput to slowest.
+  Future<List<String>> _rankMirrorUrls(String rawUrl) async {
+    final candidates = _downloadMirrors
+        .map((prefix) => prefix.isEmpty ? rawUrl : '$prefix$rawUrl')
+        .toList();
+
+    final scored = await Future.wait(
+      candidates.map((url) async {
+        final speed = await _probeSpeedBytesPerSec(url);
+        return (url: url, speed: speed);
+      }),
+    );
+
+    final reachable = scored.where((e) => e.speed > 0).toList()
+      ..sort((a, b) => b.speed.compareTo(a.speed));
+    if (reachable.isEmpty) return candidates;
+
+    final unreachable = scored
+        .where((e) => e.speed <= 0)
+        .map((e) => e.url)
+        .toList();
+    return [...reachable.map((e) => e.url), ...unreachable];
+  }
+
+  Future<double> _probeSpeedBytesPerSec(String url) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final sw = Stopwatch()..start();
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('User-Agent', 'biliLive-monitor/$kAppVersion');
+      req.headers.set('Range', 'bytes=0-131071');
+      final res = await req.close().timeout(const Duration(seconds: 4));
+      if (res.statusCode < 200 || res.statusCode >= 300) return 0;
+
+      var bytes = 0;
+      await for (final chunk in res.timeout(const Duration(seconds: 3))) {
+        bytes += chunk.length;
+        if (bytes >= 131072 || sw.elapsedMilliseconds >= 3000) break;
+      }
+      final sec = sw.elapsedMilliseconds / 1000.0;
+      if (bytes <= 0 || sec <= 0) return 0;
+      return bytes / sec;
+    } catch (_) {
+      return 0;
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   /// Compares two semantic version strings (`v1.0.2` vs `1.0.1`).
   /// Returns `> 0` if `latest` is newer than `current`.
@@ -168,12 +219,14 @@ class UpdateService {
     }
     final targetPath = '$dirPath/biliLive-monitor-${release.version}.apk';
 
+    onProgress(0.0, '正在测速选择线路…');
+    final orderedUrls = await _rankMirrorUrls(rawUrl);
+
     Object? lastError;
-    for (var i = 0; i < _downloadMirrors.length; i++) {
-      final prefix = _downloadMirrors[i];
-      final candidateUrl = prefix.isEmpty ? rawUrl : '$prefix$rawUrl';
+    for (var i = 0; i < orderedUrls.length; i++) {
+      final candidateUrl = orderedUrls[i];
       try {
-        onProgress(0.0, i == 0 ? '正在连接下载源…' : '正在切换加速线路…');
+        onProgress(0.0, i == 0 ? '正在连接最快线路…' : '正在切换备用线路…');
         await _streamDownload(
           url: candidateUrl,
           targetPath: targetPath,
@@ -212,11 +265,34 @@ class UpdateService {
       sink = file.openWrite();
       var received = 0;
       var lastEmitMs = 0;
+      var slowSinceMs = 0;
+      var windowStartMs = DateTime.now().millisecondsSinceEpoch;
+      var windowBytes = 0;
 
-      await for (final chunk in res.timeout(const Duration(seconds: 25))) {
+      await for (final chunk in res.timeout(const Duration(seconds: 15))) {
         sink.add(chunk);
         received += chunk.length;
+        windowBytes += chunk.length;
         final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+        // Abort slow line if sustained throughput stays under 80 KB/s for 6s
+        final windowElapsed = nowMs - windowStartMs;
+        if (windowElapsed >= 2000) {
+          final speedBps = windowBytes / (windowElapsed / 1000.0);
+          windowStartMs = nowMs;
+          windowBytes = 0;
+          final remaining = total > 0 ? total - received : 10 * 1024 * 1024;
+          if (speedBps < 80 * 1024 && remaining > 512 * 1024) {
+            if (slowSinceMs == 0) {
+              slowSinceMs = nowMs;
+            } else if (nowMs - slowSinceMs >= 6000) {
+              throw Exception('当前线路过慢');
+            }
+          } else {
+            slowSinceMs = 0;
+          }
+        }
+
         if (nowMs - lastEmitMs >= 120) {
           lastEmitMs = nowMs;
           final ratio = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
